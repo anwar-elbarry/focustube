@@ -22,8 +22,9 @@ const toggle = document.getElementById("theme-toggle");
 const themeLabel = toggle.querySelector(".theme-label");
 let applyTheme = (t) => {
   root.setAttribute("data-theme", t);
-  themeLabel.textContent = t === "light" ? "DARK" : "LIGHT";
+  themeLabel.textContent = i18n.t(t === "light" ? "theme.dark" : "theme.light");
 };
+document.addEventListener("langchange", () => applyTheme(root.getAttribute("data-theme")));
 const stored = localStorage.getItem("focustube-theme");
 const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
 applyTheme(stored || (prefersLight ? "light" : "dark"));
@@ -97,6 +98,27 @@ const io = new IntersectionObserver(
   { threshold: 0.12 }
 );
 document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+// ---- Tour video ----
+// Without JS the video just shows native controls. With JS, a big play
+// button covers the poster and native controls appear once it starts.
+const tourFrame = document.getElementById("tour-frame");
+const tourVideo = document.getElementById("tour-video");
+const tourPlay = document.getElementById("tour-play");
+if (tourFrame && tourVideo && tourPlay) {
+  tourVideo.controls = false;
+  tourPlay.hidden = false;
+  tourPlay.addEventListener("click", () => {
+    tourVideo.controls = true;
+    tourVideo.play();
+  });
+  tourVideo.addEventListener("play", () => tourFrame.classList.add("is-playing"));
+  tourVideo.addEventListener("ended", () => {
+    tourFrame.classList.remove("is-playing");
+    tourVideo.controls = false;
+    tourVideo.load(); // back to the poster
+  });
+}
 
 // ---- Download buttons ----
 function detectOS() {
@@ -198,7 +220,7 @@ async function handleDownloadClick(e) {
   const originalHTML = btn.innerHTML;
   btn.classList.add("btn-downloading");
   const iconHTML = btn.querySelector(".os-ico") ? btn.querySelector(".os-ico").outerHTML : "";
-  btn.innerHTML = `${iconHTML} Downloading…`;
+  btn.innerHTML = `${iconHTML} ${i18n.t("dl.busy")}`;
   btn.style.pointerEvents = "none";
 
   try {
@@ -244,11 +266,6 @@ function wireDownloads() {
     link.target = "_blank";
     link.rel = "noopener";
   });
-
-  // Update the download note
-  const note = document.getElementById("download-note");
-  if (note)
-    note.innerHTML = `Download auto-detected for your system — <a href="https://github.com/${REPO}/releases/latest" target="_blank" rel="noopener">see all downloads</a>`;
 
   // Pre-fetch release data in the background for instant first click
   fetchLatestRelease();

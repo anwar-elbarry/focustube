@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,13 +11,27 @@
     <meta property="og:title" content="FocusTube — Watch YouTube without the noise" />
     <meta property="og:description" content="A borderless, always-on-top YouTube player for working-while-watching. No comments, no recommendations, no clutter." />
     <meta property="og:image" content="og-image.svg" />
+    <meta property="og:video" content="focustube-promo.mp4" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="FocusTube — Watch YouTube without the noise" />
     <meta name="twitter:description" content="A borderless, always-on-top YouTube player for working-while-watching." />
     <meta name="twitter:image" content="og-image.svg" />
+    <script>
+      // Pick the language before first paint so RTL layout doesn't flash.
+      // Priority: ?lang= in the URL, then the saved choice, then the browser language.
+      (function () {
+        var lang = "en";
+        try {
+          lang = new URLSearchParams(location.search).get("lang") || localStorage.getItem("focustube-lang") || "";
+        } catch (e) {}
+        if (lang !== "ar" && lang !== "en") lang = /^ar\b/i.test(navigator.language || "") ? "ar" : "en";
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,500&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,500&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Kufi+Arabic:wght@500;700;900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -45,15 +59,17 @@
         </span>
         <span class="brand-name">FOCUSTUBE</span>
       </a>
-      <nav class="topnav" aria-label="Primary">
-        <a href="#features">Features</a>
-        <a href="#why">Why</a>
-        <a href="#how">How</a>
-        <a href="#tips">Tips</a>
-        <a href="#faq">FAQ</a>
-        <a href="#download">Download</a>
+      <nav class="topnav" aria-label="Primary" data-i18n-label="nav.label">
+        <a href="#tour" data-i18n="nav.tour">Tour</a>
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#why" data-i18n="nav.why">Why</a>
+        <a href="#how" data-i18n="nav.how">How</a>
+        <a href="#tips" data-i18n="nav.tips">Tips</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        <a href="#download" data-i18n="nav.download">Download</a>
       </nav>
-      <button class="theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle theme">
+      <button class="lang-toggle" id="lang-toggle" lang="ar" aria-label="Read this page in Arabic">عربي</button>
+      <button class="theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle theme" data-i18n-label="theme.toggle">
         <span class="theme-dot"></span><span class="theme-label">LIGHT</span>
       </button>
       <a class="topbar-cta" href="https://github.com/anwar-elbarry/focustube" target="_blank" rel="noopener">GitHub ↗</a>
@@ -63,58 +79,58 @@
       <!-- HERO -->
       <section class="hero">
         <div class="hero-meta">
-          <span class="tag">FREE</span>
-          <span class="tag tag-ghost">OPEN SOURCE</span>
-          <span class="tag tag-ghost">NO ACCOUNT</span>
-          <span class="tag tag-ghost">PRIVACY FIRST</span>
+          <span class="tag" data-i18n="tag.free">FREE</span>
+          <span class="tag tag-ghost" data-i18n="tag.oss">OPEN SOURCE</span>
+          <span class="tag tag-ghost" data-i18n="tag.noAccount">NO ACCOUNT</span>
+          <span class="tag tag-ghost" data-i18n="tag.privacy">PRIVACY FIRST</span>
         </div>
-        <h1 class="hero-title">
+        <h1 class="hero-title" data-i18n="hero.title">
           Watch YouTube<br />
           <em>without</em> the<br />
           <span class="strike">distraction</span>.
         </h1>
         <div class="hero-foot">
-          <p class="hero-lede">
+          <p class="hero-lede" data-i18n="hero.lede">
             A borderless, always-on-top player that floats in a corner of your
             screen while you work. Search or paste a link and the video plays —
             no comments, no recommendations, no browser chrome.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-solid" data-os="windows" href="#"><svg class="os-ico"><use href="#ico-windows" /></svg> Download for Windows</a>
-            <a class="btn btn-line" data-os="macos" href="#"><svg class="os-ico"><use href="#ico-apple" /></svg> Download for macOS</a>
-            <a class="btn btn-line" data-os="linux" href="#"><svg class="os-ico"><use href="#ico-linux" /></svg> Download for Linux</a>
+            <a class="btn btn-solid" data-os="windows" href="#"><svg class="os-ico"><use href="#ico-windows" /></svg> <span data-i18n="dl.windows">Download for Windows</span></a>
+            <a class="btn btn-line" data-os="macos" href="#"><svg class="os-ico"><use href="#ico-apple" /></svg> <span data-i18n="dl.macos">Download for macOS</span></a>
+            <a class="btn btn-line" data-os="linux" href="#"><svg class="os-ico"><use href="#ico-linux" /></svg> <span data-i18n="dl.linux">Download for Linux</span></a>
           </div>
         </div>
         <div class="metrics-strip">
           <div class="metric">
-            <span class="metric-val">&lt;10 MB</span>
-            <span class="metric-lbl">installer</span>
+            <span class="metric-val"><bdi>&lt;10 MB</bdi></span>
+            <span class="metric-lbl" data-i18n="metric.installer">installer</span>
           </div>
           <div class="metric">
-            <span class="metric-val">Zero</span>
-            <span class="metric-lbl">accounts, ads or tracking</span>
+            <span class="metric-val" data-i18n="metric.zero">Zero</span>
+            <span class="metric-lbl" data-i18n="metric.zeroLbl">accounts, ads or tracking</span>
           </div>
           <div class="metric">
             <span class="metric-val">Ctrl K</span>
-            <span class="metric-lbl">search from anywhere</span>
+            <span class="metric-lbl" data-i18n="metric.search">search from anywhere</span>
           </div>
           <div class="metric">
             <span class="metric-val">3</span>
-            <span class="metric-lbl">platforms</span>
+            <span class="metric-lbl" data-i18n="metric.platforms">platforms</span>
           </div>
         </div>
         <div class="ticker" aria-hidden="true">
           <div class="ticker-track">
-            <span>ALWAYS ON TOP</span><span>·</span><span>SEARCH WITHOUT THE FEED</span><span>·</span>
-            <span>NO COMMENTS</span><span>·</span><span>NO RECOMMENDATIONS</span><span>·</span>
-            <span>PLAYLISTS</span><span>·</span><span>CAPTIONS &amp; TRANSCRIPTS</span><span>·</span>
-            <span>MINI PLAYER</span><span>·</span><span>CLICK-THROUGH</span><span>·</span>
-            <span>PICK UP WHERE YOU LEFT OFF</span><span>·</span><span>WORKING-WHILE-WATCHING</span><span>·</span>
-            <span>ALWAYS ON TOP</span><span>·</span><span>SEARCH WITHOUT THE FEED</span><span>·</span>
-            <span>NO COMMENTS</span><span>·</span><span>NO RECOMMENDATIONS</span><span>·</span>
-            <span>PLAYLISTS</span><span>·</span><span>CAPTIONS &amp; TRANSCRIPTS</span><span>·</span>
-            <span>MINI PLAYER</span><span>·</span><span>CLICK-THROUGH</span><span>·</span>
-            <span>PICK UP WHERE YOU LEFT OFF</span><span>·</span><span>WORKING-WHILE-WATCHING</span><span>·</span>
+            <span data-i18n="tick.ontop">ALWAYS ON TOP</span><span>·</span><span data-i18n="tick.search">SEARCH WITHOUT THE FEED</span><span>·</span>
+            <span data-i18n="tick.noComments">NO COMMENTS</span><span>·</span><span data-i18n="tick.noRecs">NO RECOMMENDATIONS</span><span>·</span>
+            <span data-i18n="tick.playlists">PLAYLISTS</span><span>·</span><span data-i18n="tick.captions">CAPTIONS &amp; TRANSCRIPTS</span><span>·</span>
+            <span data-i18n="tick.mini">MINI PLAYER</span><span>·</span><span data-i18n="tick.click">CLICK-THROUGH</span><span>·</span>
+            <span data-i18n="tick.resume">PICK UP WHERE YOU LEFT OFF</span><span>·</span><span data-i18n="tick.work">WORKING-WHILE-WATCHING</span><span>·</span>
+            <span data-i18n="tick.ontop">ALWAYS ON TOP</span><span>·</span><span data-i18n="tick.search">SEARCH WITHOUT THE FEED</span><span>·</span>
+            <span data-i18n="tick.noComments">NO COMMENTS</span><span>·</span><span data-i18n="tick.noRecs">NO RECOMMENDATIONS</span><span>·</span>
+            <span data-i18n="tick.playlists">PLAYLISTS</span><span>·</span><span data-i18n="tick.captions">CAPTIONS &amp; TRANSCRIPTS</span><span>·</span>
+            <span data-i18n="tick.mini">MINI PLAYER</span><span>·</span><span data-i18n="tick.click">CLICK-THROUGH</span><span>·</span>
+            <span data-i18n="tick.resume">PICK UP WHERE YOU LEFT OFF</span><span>·</span><span data-i18n="tick.work">WORKING-WHILE-WATCHING</span><span>·</span>
           </div>
         </div>
       </section>
@@ -158,7 +174,30 @@
               <span class="fake-time">12:04 / 48:20</span>
             </div>
           </div>
-          <span class="ontop-tag">always on top</span>
+          <span class="ontop-tag" data-i18n="showcase.ontop">always on top</span>
+        </div>
+      </section>
+
+      <!-- TOUR VIDEO -->
+      <section class="block tour" id="tour">
+        <div class="block-head">
+          <span class="num">60s</span>
+          <h2 data-i18n="tour.title">See it in 60 seconds</h2>
+        </div>
+        <p class="block-sub" data-i18n="tour.sub">One minute, start to finish: search, float it above your work, follow the captions, take notes, ask the video a question, and let the focus timer call the break.</p>
+        <div class="tour-frame" id="tour-frame">
+          <video id="tour-video" dir="ltr" controls playsinline preload="metadata" poster="promo-poster.jpg" aria-label="FocusTube 60-second tour" data-i18n-label="tour.videoLabel">
+            <source src="focustube-promo.mp4" type="video/mp4" />
+          </video>
+          <button class="tour-play" id="tour-play" hidden aria-label="Play the 60-second tour" data-i18n-label="tour.play">
+            <span class="tour-play-pill" aria-hidden="true">
+              <span class="tour-play-btn">
+                <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M8 5.6v12.8c0 .8.9 1.3 1.6.8l10-6.4c.6-.4.6-1.2 0-1.6l-10-6.4C8.9 4.3 8 4.8 8 5.6Z" /></svg>
+              </span>
+              <span class="tour-play-text" data-i18n="tour.cta">Watch the tour</span>
+              <span class="tour-play-time">1:00</span>
+            </span>
+          </button>
         </div>
       </section>
 
@@ -166,10 +205,10 @@
       <section class="block" id="features">
         <div class="block-head">
           <span class="num">01</span>
-          <h2>What it is</h2>
+          <h2 data-i18n="what.title">What it is</h2>
         </div>
         <div class="what-grid">
-          <p class="what-lead">
+          <p class="what-lead" data-i18n="what.lead">
             FocusTube is a <strong>tiny desktop window</strong> built around one
             idea: watch what you came for, then get back to work. It floats in a
             corner, stays above everything, and never shows you the rest of
@@ -178,43 +217,43 @@
           <div class="what-cards">
             <article class="what-card reveal">
               <div class="card-icon">🔝</div>
-              <h3>Always on top</h3>
-              <p>Stays above every other window so the video follows you across apps. Shrink it to a corner mini player with <kbd>Ctrl</kbd>+<kbd>M</kbd>.</p>
+              <h3 data-i18n="card.ontop.t">Always on top</h3>
+              <p data-i18n="card.ontop.d">Stays above every other window so the video follows you across apps. Shrink it to a corner mini player with <kbd>Ctrl</kbd>+<kbd>M</kbd>.</p>
             </article>
             <article class="what-card reveal">
               <div class="card-icon">🔍</div>
-              <h3>Search without the feed</h3>
-              <p>Find videos, songs and playlists from inside the app with <kbd>Ctrl</kbd>+<kbd>K</kbd>. No homepage, no recommendations, no rabbit hole.</p>
+              <h3 data-i18n="card.search.t">Search without the feed</h3>
+              <p data-i18n="card.search.d">Find videos, songs and playlists from inside the app with <kbd>Ctrl</kbd>+<kbd>K</kbd>. No homepage, no recommendations, no rabbit hole.</p>
             </article>
             <article class="what-card reveal">
               <div class="card-icon">📃</div>
-              <h3>Playlists &amp; resume</h3>
-              <p>Play whole playlists, jump to any video, and pick up exactly where you stopped, with a recent list on the start screen.</p>
+              <h3 data-i18n="card.playlists.t">Playlists &amp; resume</h3>
+              <p data-i18n="card.playlists.d">Play whole playlists, jump to any video, and pick up exactly where you stopped, with a recent list on the start screen.</p>
             </article>
             <article class="what-card reveal">
               <div class="card-icon">💬</div>
-              <h3>Captions &amp; transcripts</h3>
-              <p>Readable captions in two languages at once, a searchable transcript you can click to jump, and timestamp notes you can export.</p>
+              <h3 data-i18n="card.captions.t">Captions &amp; transcripts</h3>
+              <p data-i18n="card.captions.d">Readable captions in two languages at once, a searchable transcript you can click to jump, and timestamp notes you can export.</p>
             </article>
             <article class="what-card reveal">
               <div class="card-icon">🎚️</div>
-              <h3>See-through &amp; click-through</h3>
-              <p>Fade the video with the opacity slider, then let clicks pass straight through it to the window behind.</p>
+              <h3 data-i18n="card.click.t">See-through &amp; click-through</h3>
+              <p data-i18n="card.click.d">Fade the video with the opacity slider, then let clicks pass straight through it to the window behind.</p>
             </article>
             <article class="what-card reveal">
               <div class="card-icon">⬇️</div>
-              <h3>Downloads &amp; offline</h3>
-              <p>Save a video or its audio, or chosen videos from a playlist, and play them later without a connection. Sizes shown before you start.</p>
+              <h3 data-i18n="card.downloads.t">Downloads &amp; offline</h3>
+              <p data-i18n="card.downloads.d">Save a video or its audio, or chosen videos from a playlist, and play them later without a connection. Sizes shown before you start.</p>
             </article>
             <article class="what-card reveal">
               <div class="card-icon">🍅</div>
-              <h3>Focus timer</h3>
-              <p>A built-in 25/5 or 50/10 timer that pauses the video when it's break time, plus playback speed from 0.75× to 2×.</p>
+              <h3 data-i18n="card.timer.t">Focus timer</h3>
+              <p data-i18n="card.timer.d">A built-in 25/5 or 50/10 timer that pauses the video when it's break time, plus playback speed from 0.75× to 2×.</p>
             </article>
             <article class="what-card reveal">
               <div class="card-icon">✨</div>
-              <h3>AI, with your own key</h3>
-              <p>Optional: summarize a video, ask it questions, or translate its captions. Connect your own Claude, OpenAI, Gemini or local model, or skip it entirely.</p>
+              <h3 data-i18n="card.ai.t">AI, with your own key</h3>
+              <p data-i18n="card.ai.d">Optional: summarize a video, ask it questions, or translate its captions. Connect your own Claude, OpenAI, Gemini or local model, or skip it entirely.</p>
             </article>
           </div>
         </div>
@@ -224,32 +263,32 @@
       <section class="block" id="why">
         <div class="block-head">
           <span class="num">02</span>
-          <h2>Why FocusTube?</h2>
+          <h2 data-i18n="why.title">Why FocusTube?</h2>
         </div>
-        <p class="block-sub">YouTube in the browser is designed to keep you watching. FocusTube is designed to help you work.</p>
+        <p class="block-sub" data-i18n="why.sub">YouTube in the browser is designed to keep you watching. FocusTube is designed to help you work.</p>
         <div class="compare-grid">
           <div class="compare-col compare-col-bad">
-            <h3>YouTube in Browser</h3>
+            <h3 data-i18n="why.bad">YouTube in Browser</h3>
             <ul>
-              <li>Comments, recommendations, shorts</li>
-              <li>Searching starts on a feed built to distract</li>
-              <li>Autoplay never ends</li>
-              <li>Loses focus behind your IDE</li>
-              <li>Takes a full browser tab</li>
-              <li>Tracks everything you watch</li>
-              <li>10+ MB of ads and trackers</li>
+              <li data-i18n="why.bad1">Comments, recommendations, shorts</li>
+              <li data-i18n="why.bad2">Searching starts on a feed built to distract</li>
+              <li data-i18n="why.bad3">Autoplay never ends</li>
+              <li data-i18n="why.bad4">Loses focus behind your IDE</li>
+              <li data-i18n="why.bad5">Takes a full browser tab</li>
+              <li data-i18n="why.bad6">Tracks everything you watch</li>
+              <li data-i18n="why.bad7">10+ MB of ads and trackers</li>
             </ul>
           </div>
           <div class="compare-col compare-col-good">
             <h3>FocusTube</h3>
             <ul>
-              <li>Clean player — nothing else</li>
-              <li>Search without a homepage feed</li>
-              <li>You choose what to play</li>
-              <li>Always on top, always visible</li>
-              <li>Lightweight &lt;10 MB window</li>
-              <li>No tracking, no account</li>
-              <li>Zero ads, zero bloat</li>
+              <li data-i18n="why.good1">Clean player — nothing else</li>
+              <li data-i18n="why.good2">Search without a homepage feed</li>
+              <li data-i18n="why.good3">You choose what to play</li>
+              <li data-i18n="why.good4">Always on top, always visible</li>
+              <li data-i18n="why.good5">Lightweight &lt;10 MB window</li>
+              <li data-i18n="why.good6">No tracking, no account</li>
+              <li data-i18n="why.good7">Zero ads, zero bloat</li>
             </ul>
           </div>
         </div>
@@ -259,33 +298,33 @@
       <section class="block" id="how">
         <div class="block-head">
           <span class="num">03</span>
-          <h2>How it works</h2>
+          <h2 data-i18n="how.title">How it works</h2>
         </div>
-        <p class="block-sub">Three steps. No account, no setup wizard.</p>
+        <p class="block-sub" data-i18n="how.sub">Three steps. No account, no setup wizard.</p>
         <div class="steps">
           <div class="step reveal">
             <div class="step-icon">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             </div>
             <span class="step-num">1</span>
-            <h3>Download</h3>
-            <p>Grab the installer for your system — Windows, macOS, or Linux. Open it once and you're set.</p>
+            <h3 data-i18n="how.s1.t">Download</h3>
+            <p data-i18n="how.s1.d">Grab the installer for your system — Windows, macOS, or Linux. Open it once and you're set.</p>
           </div>
           <div class="step reveal">
             <div class="step-icon">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             </div>
             <span class="step-num">2</span>
-            <h3>Search or paste a link</h3>
-            <p>Type what you're looking for, or paste any YouTube link (video, playlist, youtu.be or Shorts), then press <kbd>↵</kbd>. It plays right in the clean player.</p>
+            <h3 data-i18n="how.s2.t">Search or paste a link</h3>
+            <p data-i18n="how.s2.d">Type what you're looking for, or paste any YouTube link (video, playlist, youtu.be or Shorts), then press <kbd>↵</kbd>. It plays right in the clean player.</p>
           </div>
           <div class="step reveal">
             <div class="step-icon">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2 6h-4z M12 9v8 M9.5 12.5h5"/></svg>
             </div>
             <span class="step-num">3</span>
-            <h3>Float it</h3>
-            <p>The video plays in a clean, always-on-top window. Drag it to any corner of your screen and stay focused.</p>
+            <h3 data-i18n="how.s3.t">Float it</h3>
+            <p data-i18n="how.s3.d">The video plays in a clean, always-on-top window. Drag it to any corner of your screen and stay focused.</p>
           </div>
         </div>
       </section>
@@ -294,54 +333,54 @@
       <section class="block" id="tips">
         <div class="block-head">
           <span class="num">04</span>
-          <h2>Tips &amp; Tricks</h2>
+          <h2 data-i18n="tips.title">Tips &amp; Tricks</h2>
         </div>
-        <p class="block-sub">Get the most out of FocusTube with these pro tips.</p>
+        <p class="block-sub" data-i18n="tips.sub">Get the most out of FocusTube with these pro tips.</p>
         <div class="tips-grid">
           <article class="tip-card reveal">
             <span class="tip-num">01</span>
-            <h3>Transparency peek</h3>
-            <p>Drag the opacity slider in the title bar to make the video semi-transparent. Great for following along with code tutorials while typing.</p>
+            <h3 data-i18n="tip1.t">Transparency peek</h3>
+            <p data-i18n="tip1.d">Drag the opacity slider in the title bar to make the video semi-transparent. Great for following along with code tutorials while typing.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">02</span>
-            <h3>Click-through mode</h3>
-            <p>Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> and your clicks pass straight through the player to the window behind it. Pair it with low opacity for a true overlay; press again to turn it off.</p>
+            <h3 data-i18n="tip2.t">Click-through mode</h3>
+            <p data-i18n="tip2.d">Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> and your clicks pass straight through the player to the window behind it. Pair it with low opacity for a true overlay; press again to turn it off.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">03</span>
-            <h3>Mini player</h3>
-            <p>Press <kbd>Ctrl</kbd>+<kbd>M</kbd> to shrink FocusTube into a small player in the corner of your screen. Controls appear when you hover; press again to restore it.</p>
+            <h3 data-i18n="tip3.t">Mini player</h3>
+            <p data-i18n="tip3.d">Press <kbd>Ctrl</kbd>+<kbd>M</kbd> to shrink FocusTube into a small player in the corner of your screen. Controls appear when you hover; press again to restore it.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">04</span>
-            <h3>Media keys work</h3>
-            <p>Your keyboard's play/pause media key controls FocusTube too — even when another app is active. No extra setup needed.</p>
+            <h3 data-i18n="tip4.t">Media keys work</h3>
+            <p data-i18n="tip4.d">Your keyboard's play/pause media key controls FocusTube too — even when another app is active. No extra setup needed.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">05</span>
-            <h3>Search from anywhere</h3>
-            <p>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> while something is playing to find the next video, song or playlist without stopping. The ⬇ button on any result saves it for later.</p>
+            <h3 data-i18n="tip5.t">Search from anywhere</h3>
+            <p data-i18n="tip5.d">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> while something is playing to find the next video, song or playlist without stopping. The ⬇ button on any result saves it for later.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">06</span>
-            <h3>Captions out of sync?</h3>
-            <p>Press <kbd>G</kbd> or <kbd>H</kbd> to move subtitles earlier or later in quarter-second steps. Need subtitles for a movie file? Use “Find subtitles online” in the CC menu.</p>
+            <h3 data-i18n="tip6.t">Captions out of sync?</h3>
+            <p data-i18n="tip6.d">Press <kbd>G</kbd> or <kbd>H</kbd> to move subtitles earlier or later in quarter-second steps. Need subtitles for a movie file? Use “Find subtitles online” in the CC menu.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">07</span>
-            <h3>Notes with timestamps</h3>
-            <p>Open the transcript with <kbd>Shift</kbd>+<kbd>T</kbd>, bookmark the lines that matter, add your own words, and export everything as Markdown with links back to the exact moment.</p>
+            <h3 data-i18n="tip7.t">Notes with timestamps</h3>
+            <p data-i18n="tip7.d">Open the transcript with <kbd>Shift</kbd>+<kbd>T</kbd>, bookmark the lines that matter, add your own words, and export everything as Markdown with links back to the exact moment.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">08</span>
-            <h3>Caption strip</h3>
-            <p>Press <kbd>Shift</kbd>+<kbd>S</kbd> to turn the window into a slim bar of large live captions. Follow a talk while it barely takes any screen space.</p>
+            <h3 data-i18n="tip8.t">Caption strip</h3>
+            <p data-i18n="tip8.d">Press <kbd>Shift</kbd>+<kbd>S</kbd> to turn the window into a slim bar of large live captions. Follow a talk while it barely takes any screen space.</p>
           </article>
           <article class="tip-card reveal">
             <span class="tip-num">09</span>
-            <h3>No account needed</h3>
-            <p>You never sign in to Google or YouTube. Your watch history, notes and positions are stored only on your computer.</p>
+            <h3 data-i18n="tip9.t">No account needed</h3>
+            <p data-i18n="tip9.d">You never sign in to Google or YouTube. Your watch history, notes and positions are stored only on your computer.</p>
           </article>
         </div>
       </section>
@@ -350,26 +389,26 @@
       <section class="block" id="controls">
         <div class="block-head">
           <span class="num">05</span>
-          <h2>Controls</h2>
+          <h2 data-i18n="ctl.title">Controls</h2>
         </div>
-        <p class="block-sub">Everything is on the keyboard. On macOS, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.</p>
-        <div class="spec-table" role="table" aria-label="FocusTube keyboard controls">
-          <div class="spec-row" role="row"><span role="cell">Search YouTube</span><span role="cell"><kbd>Ctrl</kbd>+<kbd>K</kbd> · or type in the start box</span></div>
-          <div class="spec-row" role="row"><span role="cell">Play / pause</span><span role="cell"><kbd>Space</kbd> · media <kbd>Play/Pause</kbd> key (works from any app)</span></div>
-          <div class="spec-row" role="row"><span role="cell">Next / previous in a playlist</span><span role="cell"><kbd>Shift</kbd>+<kbd>N</kbd> · <kbd>Shift</kbd>+<kbd>P</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Faster / slower</span><span role="cell"><kbd>Shift</kbd>+<kbd>&gt;</kbd> · <kbd>Shift</kbd>+<kbd>&lt;</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Mini player</span><span role="cell"><kbd>Ctrl</kbd>+<kbd>M</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Click-through on / off</span><span role="cell"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Captions on / off</span><span role="cell"><kbd>C</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Subtitles earlier / later</span><span role="cell"><kbd>G</kbd> · <kbd>H</kbd> (0.25 s steps)</span></div>
-          <div class="spec-row" role="row"><span role="cell">Transcript, notes &amp; AI</span><span role="cell"><kbd>Shift</kbd>+<kbd>T</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Caption strip</span><span role="cell"><kbd>Shift</kbd>+<kbd>S</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Open a local file</span><span role="cell"><kbd>Ctrl</kbd>+<kbd>O</kbd></span></div>
-          <div class="spec-row" role="row"><span role="cell">Load or search</span><span role="cell"><kbd>↵</kbd> after typing or pasting a link</span></div>
-          <div class="spec-row" role="row"><span role="cell">Pin / unpin on top</span><span role="cell">title-bar pin button</span></div>
-          <div class="spec-row" role="row"><span role="cell">New video</span><span role="cell">title-bar + button</span></div>
-          <div class="spec-row" role="row"><span role="cell">Minimize</span><span role="cell">title-bar — button</span></div>
-          <div class="spec-row" role="row"><span role="cell">Close</span><span role="cell">title-bar ✕ · <kbd>Alt</kbd>+<kbd>F4</kbd></span></div>
+        <p class="block-sub" data-i18n="ctl.sub">Everything is on the keyboard. On macOS, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.</p>
+        <div class="spec-table" role="table" aria-label="FocusTube keyboard controls" data-i18n-label="ctl.label">
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.search">Search YouTube</span><span role="cell" data-i18n="ctl.search.k"><kbd>Ctrl</kbd>+<kbd>K</kbd> · or type in the start box</span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.play">Play / pause</span><span role="cell" data-i18n="ctl.play.k"><kbd>Space</kbd> · media <kbd>Play/Pause</kbd> key (works from any app)</span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.next">Next / previous in a playlist</span><span role="cell"><kbd>Shift</kbd>+<kbd>N</kbd> · <kbd>Shift</kbd>+<kbd>P</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.speed">Faster / slower</span><span role="cell"><kbd>Shift</kbd>+<kbd>&gt;</kbd> · <kbd>Shift</kbd>+<kbd>&lt;</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.mini">Mini player</span><span role="cell"><kbd>Ctrl</kbd>+<kbd>M</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.click">Click-through on / off</span><span role="cell"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.cc">Captions on / off</span><span role="cell"><kbd>C</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.sync">Subtitles earlier / later</span><span role="cell" data-i18n="ctl.sync.k"><kbd>G</kbd> · <kbd>H</kbd> (0.25 s steps)</span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.transcript">Transcript, notes &amp; AI</span><span role="cell"><kbd>Shift</kbd>+<kbd>T</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.strip">Caption strip</span><span role="cell"><kbd>Shift</kbd>+<kbd>S</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.open">Open a local file</span><span role="cell"><kbd>Ctrl</kbd>+<kbd>O</kbd></span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.load">Load or search</span><span role="cell" data-i18n="ctl.load.k"><kbd>↵</kbd> after typing or pasting a link</span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.pin">Pin / unpin on top</span><span role="cell" data-i18n="ctl.pin.k">title-bar pin button</span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.new">New video</span><span role="cell" data-i18n="ctl.new.k">title-bar + button</span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.min">Minimize</span><span role="cell" data-i18n="ctl.min.k">title-bar — button</span></div>
+          <div class="spec-row" role="row"><span role="cell" data-i18n="ctl.close">Close</span><span role="cell" data-i18n="ctl.close.k">title-bar ✕ · <kbd>Alt</kbd>+<kbd>F4</kbd></span></div>
         </div>
       </section>
 
@@ -377,41 +416,41 @@
       <section class="block" id="faq">
         <div class="block-head">
           <span class="num">06</span>
-          <h2>FAQ</h2>
+          <h2 data-i18n="faq.title">FAQ</h2>
         </div>
-        <p class="block-sub">Common questions about FocusTube.</p>
+        <p class="block-sub" data-i18n="faq.sub">Common questions about FocusTube.</p>
         <div class="faq-list">
           <details class="faq-item" open>
-            <summary class="faq-q">Do I need a YouTube account or API key?</summary>
-            <p class="faq-a">No. Watching, searching and playlists need no account, key or sign-in. Two optional extras use your own free keys if you want them: AI features (a key from Claude, OpenAI, Gemini or OpenRouter, or a local model) and online subtitle search (an OpenSubtitles.com key).</p>
+            <summary class="faq-q" data-i18n="faq1.q">Do I need a YouTube account or API key?</summary>
+            <p class="faq-a" data-i18n="faq1.a">No. Watching, searching and playlists need no account, key or sign-in. Two optional extras use your own free keys if you want them: AI features (a key from Claude, OpenAI, Gemini or OpenRouter, or a local model) and online subtitle search (an OpenSubtitles.com key).</p>
           </details>
           <details class="faq-item">
-            <summary class="faq-q">Does FocusTube show ads?</summary>
-            <p class="faq-a">No. FocusTube embeds videos using the standard YouTube player, which may show pre-roll or overlay ads depending on the video. There are no ads, sponsored content, or tracking injected by FocusTube itself.</p>
+            <summary class="faq-q" data-i18n="faq2.q">Does FocusTube show ads?</summary>
+            <p class="faq-a" data-i18n="faq2.a">No. FocusTube embeds videos using the standard YouTube player, which may show pre-roll or overlay ads depending on the video. There are no ads, sponsored content, or tracking injected by FocusTube itself.</p>
           </details>
           <details class="faq-item">
-            <summary class="faq-q">Does it work with YouTube Music or playlists?</summary>
-            <p class="faq-a">Yes. Paste a playlist link or search the Playlists tab, then browse the whole list, jump to any video, or skip ahead with <kbd>Shift</kbd>+<kbd>N</kbd>. The Music tab searches YouTube Music songs, which play in the same clean window.</p>
+            <summary class="faq-q" data-i18n="faq3.q">Does it work with YouTube Music or playlists?</summary>
+            <p class="faq-a" data-i18n="faq3.a">Yes. Paste a playlist link or search the Playlists tab, then browse the whole list, jump to any video, or skip ahead with <kbd>Shift</kbd>+<kbd>N</kbd>. The Music tab searches YouTube Music songs, which play in the same clean window.</p>
           </details>
           <details class="faq-item">
-            <summary class="faq-q">How do search and downloads work?</summary>
-            <p class="faq-a">Both use the open-source tool yt-dlp (plus FFmpeg for HD video and MP3). FocusTube fetches them once, the first time you use either feature, so the installer stays small. Pasting links works without them. Please only download content you have the right to.</p>
+            <summary class="faq-q" data-i18n="faq4.q">How do search and downloads work?</summary>
+            <p class="faq-a" data-i18n="faq4.a">Both use the open-source tool yt-dlp (plus FFmpeg for HD video and MP3). FocusTube fetches them once, the first time you use either feature, so the installer stays small. Pasting links works without them. Please only download content you have the right to.</p>
           </details>
           <details class="faq-item">
-            <summary class="faq-q">How do the AI features work, and what do they cost?</summary>
-            <p class="faq-a">They're optional and use your own AI account: add a key under ⋯ → AI features. FocusTube then sends the video's title and transcript to the provider you chose, billed to your account at their usual rates. Without a key, nothing is sent and every other feature works as normal.</p>
+            <summary class="faq-q" data-i18n="faq5.q">How do the AI features work, and what do they cost?</summary>
+            <p class="faq-a" data-i18n="faq5.a">They're optional and use your own AI account: add a key under ⋯ → AI features. FocusTube then sends the video's title and transcript to the provider you chose, billed to your account at their usual rates. Without a key, nothing is sent and every other feature works as normal.</p>
           </details>
           <details class="faq-item">
-            <summary class="faq-q">Can I watch live streams?</summary>
-            <p class="faq-a">Yes — live YouTube URLs work the same as recorded videos. Just paste the link and the stream loads.</p>
+            <summary class="faq-q" data-i18n="faq6.q">Can I watch live streams?</summary>
+            <p class="faq-a" data-i18n="faq6.a">Yes — live YouTube URLs work the same as recorded videos. Just paste the link and the stream loads.</p>
           </details>
           <details class="faq-item">
-            <summary class="faq-q">Is FocusTube open source?</summary>
-            <p class="faq-a">Yes. The entire source code is on GitHub under an open source license. Contributions, issues, and feature requests are welcome.</p>
+            <summary class="faq-q" data-i18n="faq7.q">Is FocusTube open source?</summary>
+            <p class="faq-a" data-i18n="faq7.a">Yes. The entire source code is on GitHub under an open source license. Contributions, issues, and feature requests are welcome.</p>
           </details>
           <details class="faq-item">
-            <summary class="faq-q">Does it collect any data?</summary>
-            <p class="faq-a">Zero. FocusTube has no analytics, no telemetry, no tracking, and no ads, and it has no server of its own. It talks to YouTube to play and search videos, and checks GitHub for new versions. It only contacts OpenSubtitles or an AI provider if you add a key for them. Your history, notes and keys stay on your computer.</p>
+            <summary class="faq-q" data-i18n="faq8.q">Does it collect any data?</summary>
+            <p class="faq-a" data-i18n="faq8.a">Zero. FocusTube has no analytics, no telemetry, no tracking, and no ads, and it has no server of its own. It talks to YouTube to play and search videos, and checks GitHub for new versions. It only contacts OpenSubtitles or an AI provider if you add a key for them. Your history, notes and keys stay on your computer.</p>
           </details>
         </div>
       </section>
@@ -420,16 +459,17 @@
       <section class="cta" id="download">
         <div class="block-head">
           <span class="num">07</span>
-          <h2>Get FocusTube</h2>
+          <h2 data-i18n="cta.title">Get FocusTube</h2>
         </div>
-        <p class="block-sub">Free and open source. One-click installer for Windows, portable builds for macOS and Linux.</p>
+        <p class="block-sub" data-i18n="cta.sub">Free and open source. One-click installer for Windows, portable builds for macOS and Linux.</p>
         <div class="cta-actions">
-          <a class="btn btn-solid" data-os="windows" href="#"><svg class="os-ico"><use href="#ico-windows" /></svg> Download for Windows</a>
-          <a class="btn btn-line" data-os="macos" href="#"><svg class="os-ico"><use href="#ico-apple" /></svg> Download for macOS</a>
-          <a class="btn btn-line" data-os="linux" href="#"><svg class="os-ico"><use href="#ico-linux" /></svg> Download for Linux</a>
+          <a class="btn btn-solid" data-os="windows" href="#"><svg class="os-ico"><use href="#ico-windows" /></svg> <span data-i18n="dl.windows">Download for Windows</span></a>
+          <a class="btn btn-line" data-os="macos" href="#"><svg class="os-ico"><use href="#ico-apple" /></svg> <span data-i18n="dl.macos">Download for macOS</span></a>
+          <a class="btn btn-line" data-os="linux" href="#"><svg class="os-ico"><use href="#ico-linux" /></svg> <span data-i18n="dl.linux">Download for Linux</span></a>
         </div>
         <p class="cta-note" id="download-note">
-          Detecting your system… <a href="#" id="all-releases" target="_blank" rel="noopener">all downloads</a>
+          <span data-i18n="dl.note">Download auto-detected for your system</span> —
+          <a href="https://github.com/anwar-elbarry/focustube/releases/latest" id="all-releases" target="_blank" rel="noopener" data-i18n="dl.all">see all downloads</a>
         </p>
         <div class="cta-badges">
           <a href="https://github.com/anwar-elbarry/focustube" target="_blank" rel="noopener">
@@ -464,15 +504,15 @@
             <path d="M 214 180 C 214 171.5 223.3 166.3 230.5 170.7 L 338.5 246.7 C 345.5 251 345.5 261 338.5 265.3 L 230.5 341.3 C 223.3 345.7 214 340.5 214 332 Z" fill="#FF6A3D" />
           </svg>
         </span>
-        <p>FocusTube — a clean, always-on-top YouTube player. Built with Tauri + React.</p>
-        <p class="foot-made">Made for people who'd rather be working.</p>
-        <p class="foot-credit">Created with ❤️ by <a href="https://elbarry.me" target="_blank" rel="noopener">Anouar El Barry</a></p>
+        <p data-i18n="foot.about">FocusTube — a clean, always-on-top YouTube player. Built with Tauri + React.</p>
+        <p class="foot-made" data-i18n="foot.made">Made for people who'd rather be working.</p>
+        <p class="foot-credit"><span data-i18n="foot.credit">Created with ❤️ by</span> <a href="https://elbarry.me" target="_blank" rel="noopener">Anouar El Barry</a></p>
       </div>
       <div class="foot-links">
         <a href="https://github.com/anwar-elbarry/focustube" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/anwar-elbarry/focustube/issues" target="_blank" rel="noopener">Report issue</a>
-        <a href="https://github.com/anwar-elbarry/focustube/discussions" target="_blank" rel="noopener">Discussions</a>
-        <a href="#" id="all-releases-foot">Releases</a>
+        <a href="https://github.com/anwar-elbarry/focustube/issues" target="_blank" rel="noopener" data-i18n="foot.issue">Report issue</a>
+        <a href="https://github.com/anwar-elbarry/focustube/discussions" target="_blank" rel="noopener" data-i18n="foot.discussions">Discussions</a>
+        <a href="#" id="all-releases-foot" data-i18n="foot.releases">Releases</a>
       </div>
     </footer>
 
@@ -488,6 +528,7 @@
       </symbol>
     </svg>
 
+    <script src="i18n.js"></script>
     <script src="script.js"></script>
   </body>
 </html>
