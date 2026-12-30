@@ -43,20 +43,22 @@ Paste a link → get a clean, floating video player with zero distractions. It f
 | 🖱️ | **Click-through Mode** | Clicks pass straight through the player to the window behind it. `Ctrl+Alt+C` toggles it |
 | 🪟 | **Mini Player** | One shortcut (`Ctrl+M`) shrinks it into a small corner player with controls on hover |
 | 🔍 | **Search Inside the App** | Search YouTube videos, YouTube Music songs and playlists without opening a browser (`Ctrl+K`, or just type in the start box). Play or download any result in one click |
+| 🖥️ | **Full Screen & Video View** | Full screen with `F`, then fit, fill or stretch the picture (`Z`), change the aspect ratio (`A`) or zoom in (`+` / `-`) |
 | 📃 | **Playlists** | Paste a playlist link, browse every video, jump to any of them or skip ahead (`Shift+N` / `Shift+P`) |
 | ⏯️ | **Pick Up Where You Left Off** | Remembers your position in every video and playlist, with a recent list on the start screen |
 | ⬇️ | **Downloads** | Save videos (up to 4K, MP4) or audio (MP3) — single videos or chosen videos from a playlist, with sizes shown before you start. Powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
 | 📁 | **Offline Playback** | Open downloaded or local video and audio files right in the player (`Ctrl+O`) |
 | ⏩ | **Playback Speed** | 0.75× to 2× from the menu, or `Shift+<` / `Shift+>` |
 | 💬 | **Captions & Subtitles** | Styled captions for YouTube and local files (auto-loads `video.srt` / `.vtt`), dual-language subtitles, and subtitles with downloads |
+| 📼 | **Subtitles Inside Videos** | Reads text subtitle tracks inside MKV and MP4 files, and saves one or all of them as separate files (needs FFmpeg) |
 | 🔎 | **Find Subtitles Online** | Search OpenSubtitles.com and apply in one click. Local files are matched by their exact file hash; adjust timing with `G` / `H`. Uses your own free OpenSubtitles API key |
 | 📝 | **Transcript & Notes** | Searchable transcript that follows the video, click-to-jump, timestamp notes exported to Markdown |
 | 🎞️ | **Caption Strip** | Shrink to a slim bar of large live captions (`Shift+S`) |
-| ✨ | **AI with Your Own Key** | Video summaries with clickable chapters, ask questions about a video, AI-translated captions. Bring a key from Claude, OpenAI, Gemini, OpenRouter, or use a local model. No key, no AI, everything else still works |
+| ✨ | **AI with Your Own Key** | Video summaries with clickable chapters, ask questions about a video, AI-translated captions saved as a subtitle file. Bring a key from Claude, OpenAI, Gemini, OpenRouter, or use a local model. No key, no AI, everything else still works |
 | 🍅 | **Focus Timer** | Built-in 25/5 or 50/10 Pomodoro timer that pauses the video when it's break time |
 | ⌨️ | **Play/Pause Anywhere** | `Space` while FocusTube is focused, or your keyboard's media key from any app |
 | 🔗 | **Any YouTube URL** | Works with `youtube.com/watch`, `youtu.be`, Shorts and playlist links |
-| 🔒 | **No Account Needed** | Paste and play. No sign-in, no tracking, no cookies |
+| 🔒 | **No Account Needed** | Paste and play. No sign-in, no tracking. If YouTube blocks a download, you can choose to use your own YouTube cookies; they stay on your computer |
 | 🔔 | **Update Notices** | Tells you when a new version is out |
 
 ---
@@ -80,10 +82,15 @@ Paste a link → get a clean, floating video player with zero distractions. It f
 | Media Play/Pause key | Play / pause from any app |
 | `Shift+N` / `Shift+P` | Next / previous video in a playlist |
 | `Shift+>` / `Shift+<` | Faster / slower |
+| `F` / `F11` | Full screen on / off (`Esc` also leaves it) |
+| `Z` | Fit / fill / stretch the picture |
+| `A` | Change the aspect ratio |
+| `+` / `-` | Zoom in / out |
 | `Ctrl+M` | Mini player on / off |
 | `Ctrl+Alt+C` | Click-through on / off |
 | `Ctrl+O` | Open a local file |
 | `C` | Captions on / off |
+| `V` | Show main / second / both subtitles |
 | `Shift+T` | Transcript, notes & AI |
 | `Shift+S` | Caption strip on / off |
 | `G` / `H` | Subtitles earlier / later (0.25 s) |
