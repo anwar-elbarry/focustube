@@ -37,6 +37,8 @@ export const icons = {
   more: "M5 12h.01 M12 12h.01 M19 12h.01",
   mini: "M3 5h18v14H3z M12 12h7v5h-7z",
   expand: "M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7",
+  fullscreen: "M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5",
+  fullscreenExit: "M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5",
   pointer: "M5 3l14 7-6 2-2 6z M13 13l6 6",
   timer: "M12 8v5l3 2 M9 2h6 M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
   external: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3",

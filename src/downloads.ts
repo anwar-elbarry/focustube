@@ -7,6 +7,7 @@ export type Mode = "video" | "audio";
 export type DownloaderStatus = {
   ytdlp: boolean;
   ffmpeg: boolean;
+  ffprobe: boolean;
   needsSetup: boolean;
 };
 
@@ -108,6 +109,32 @@ export const getStatus = () => invoke<DownloaderStatus>("downloader_status");
 export const installDownloader = () => invoke<void>("install_downloader");
 export const fetchInfo = (url: string) => invoke<Info>("fetch_info", { url });
 export const showInFolder = (path: string) => invoke<void>("show_in_folder", { path });
+
+/** YouTube sign-in: cookies yt-dlp sends so YouTube stops asking for a login. */
+export type CookieConfig = {
+  source: "off" | "browser" | "file";
+  browser: string;
+  cookieCount: number;
+};
+
+export const getCookieConfig = () => invoke<CookieConfig>("cookies_get_config");
+export const setBrowserCookies =(browser: string) => invoke<CookieConfig>("cookies_use_browser", { browser });
+export const importCookieFile = (path: string) => invoke<CookieConfig>("cookies_import_file", { path });
+export const turnOffCookies = () => invoke<CookieConfig>("cookies_off");
+/** Switching sign-in method deletes an imported cookies.txt: ask first. */
+export const removesImportedCookies = (from: CookieConfig["source"], to: CookieConfig["source"]) =>
+  from === "file" && to !== "file";
+
+/** How to get FFmpeg where the app can't install it itself; null on Windows. */
+export function ffmpegInstallHint(userAgent: string): string | null {
+  if (/Windows/.test(userAgent)) return null;
+  return /Mac/.test(userAgent)
+    ? "Install it with “brew install ffmpeg”."
+    : "Install the “ffmpeg” package with your package manager.";
+}
+
+/** Errors the sign-in settings can fix (bot check, age gate, unreadable browser cookies). */
+export const needsSignIn = (error: string) => /sign in|cookies/i.test(error);
 
 /** Size of the file a download with these settings would produce. */
 export function sizeFor(

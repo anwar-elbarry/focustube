@@ -1,4 +1,4 @@
-import { CaptionPrefs, Cue, cueIndexAt } from "./captions";
+import { CaptionPrefs, Cue, activeText, visibleLines } from "./captions";
 
 /** FocusTube's own caption renderer, drawn over the player. */
 export default function CaptionOverlay({
@@ -7,6 +7,7 @@ export default function CaptionOverlay({
   time,
   prefs,
   strip,
+  loading,
 }: {
   cues: Cue[];
   cues2: Cue[];
@@ -14,11 +15,11 @@ export default function CaptionOverlay({
   prefs: CaptionPrefs;
   /** Caption strip mode: fills the whole (tiny) window. */
   strip?: boolean;
+  loading?: boolean;
 }) {
-  const i = cueIndexAt(cues, time);
-  const j = cueIndexAt(cues2, time);
-  const line1 = i >= 0 ? cues[i].text : "";
-  const line2 = j >= 0 ? cues2[j].text : "";
+  const show = visibleLines(prefs.show, cues2.length > 0);
+  const line1 = show.main ? activeText(cues, time) : "";
+  const line2 = show.second ? activeText(cues2, time) : "";
 
   if (strip) {
     return (
@@ -30,7 +31,7 @@ export default function CaptionOverlay({
           </>
         ) : (
           <p className="cap-line is-idle" data-tauri-drag-region>
-            {cues.length ? "…" : "No captions for this video"}
+            {loading || cues.length || cues2.length ? "…" : "No captions for this video"}
           </p>
         )}
       </div>

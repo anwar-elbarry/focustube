@@ -1,4 +1,5 @@
 mod ai;
+mod cookies;
 mod downloader;
 mod opensubs;
 mod search;
@@ -11,6 +12,10 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(downloader::Downloads::default())
+        .setup(|app| {
+            cookies::clean_up(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             downloader::downloader_status,
             downloader::install_downloader,
@@ -21,11 +26,20 @@ pub fn run() {
             downloader::cancel_download,
             downloader::show_in_folder,
             downloader::allow_media,
+            cookies::cookies_get_config,
+            cookies::cookies_use_browser,
+            cookies::cookies_import_file,
+            cookies::cookies_off,
             subtitles::subtitle_tracks,
             subtitles::fetch_subtitle,
             subtitles::find_sidecar_subtitles,
             subtitles::read_subtitle_file,
             subtitles::write_text_file,
+            subtitles::embedded_subtitles,
+            subtitles::extract_embedded_subtitle,
+            subtitles::save_subtitle_file,
+            subtitles::export_embedded_subtitle,
+            subtitles::extract_embedded_subtitles,
             ai::ai_get_config,
             ai::ai_save_config,
             ai::ai_forget,

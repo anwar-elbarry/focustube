@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getHistoryItem, historyKey, recordHistory, resumable } from "./history";
+import { VideoView, frameStyle, isDefaultView, useElementSize } from "./view";
 
 declare global {
   interface Window {
@@ -31,12 +32,14 @@ export type PlaylistState = { ids: string[]; index: number };
 export default function Player({
   videoId,
   listId,
+  view,
   onPlayer,
   onPlaylist,
   onResume,
 }: {
   videoId: string | null;
   listId?: string | null;
+  view: VideoView;
   onPlayer?: (player: any) => void;
   /** Fired whenever the playlist or the position in it changes. */
   onPlaylist?: (state: PlaylistState) => void;
@@ -44,6 +47,7 @@ export default function Player({
   onResume?: (position: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const box = useElementSize();
   const playerRef = useRef<any>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading"
@@ -153,8 +157,13 @@ export default function Player({
   }, [videoId, listId, attempt, onPlayer, onPlaylist, onResume]);
 
   return (
-    <div className="player-wrap">
-      <div className="player" ref={containerRef} />
+    <div className="player-wrap" ref={box.ref}>
+      <div
+        className="player-view"
+        style={isDefaultView(view) || !box.width ? undefined : frameStyle(box.width, box.height, view)}
+      >
+        <div className="player" ref={containerRef} />
+      </div>
       {status !== "ready" && (
         <div className={`player-loading ${status === "error" ? "error" : ""}`}>
           {status === "error" ? (

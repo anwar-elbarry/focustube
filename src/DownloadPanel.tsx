@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { downloadDir } from "@tauri-apps/api/path";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openUrl } from "@tauri-apps/plugin-shell";
 import { Icon, icons } from "./Icon";
 import { parsePlaylistId, parseVideoId, thumbUrl } from "./youtube";
 import { langName } from "./captions";
 import {
+  CookieConfig,
   DownloaderStatus,
   Downloads,
   Info,
@@ -16,12 +18,18 @@ import {
   fetchInfo,
   formatBytes,
   formatDuration,
+  getCookieConfig,
   getStatus,
+  removesImportedCookies,
+  importCookieFile,
   installDownloader,
   isActive,
+  needsSignIn,
   overallProgress,
+  setBrowserCookies,
   showInFolder,
   sizeFor,
+  turnOffCookies,
   useVideoSizes,
 } from "./downloads";
 
@@ -220,6 +228,12 @@ function DownloadForm({
   const [subs, setSubs] = useState<"off" | "file" | "embed">(prefs.subs ?? "off");
   const [subLang, setSubLang] = useState(prefs.subLang ?? defaultSubLang ?? "en");
   const subLangs = [subLang, ...SUB_LANGS.filter((l) => l !== subLang)];
+  /** Bumped when the sign-in changes, so a failed lookup runs again. */
+  const [signInRev, setSignInRev] = useState(0);
+  const onSignInChange = () => {
+    // A lookup that worked stays, along with the videos picked from it.
+    if (info.state !== "ready") setSignInRev((r) => r + 1);
+  };
 
   const videoId = parseVideoId(url);
   const listId = parsePlaylistId(url);
@@ -251,9 +265,10 @@ function DownloadForm({
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
+  }, [url, signInRev]);
 
   const ready = info.state === "ready" ? info.info : null;
+  const signInError = info.state === "error" && needsSignIn(info.error);
   const playlist = ready?.kind === "playlist" ? ready : null;
   const canChooseScope = !!playlist && !!videoId;
   const isPlaylist = scope === "playlist" && !!playlist;
@@ -369,6 +384,7 @@ function DownloadForm({
         </div>
       )}
       {info.state === "error" && <p className="error">{info.error}</p>}
+      {signInError && <YouTubeSignIn defaultOpen onChange={onSignInChange} />}
 
       {ready && (
         <div className="dl-preview">
@@ -531,6 +547,194 @@ function DownloadForm({
           </>
         )}
       </button>
+
+      {!signInError && <YouTubeSignIn onChange={onSignInChange} />}
+    </section>
+  );
+}
+
+// ---------- YouTube sign-in (cookies) ----------
+
+const COOKIES_FAQ = "https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp";
+const OS = /Windows/.test(navigator.userAgent) ? "windows" : /Mac/.test(navigator.userAgent) ? "mac" : "linux";
+const BROWSER_NAMES: Record<string, string> = {
+  firefox: "Firefox",
+  safari: "Safari",
+  chrome: "Chrome",
+  edge: "Edge",
+  brave: "Brave",
+  opera: "Opera",
+  vivaldi: "Vivaldi",
+  chromium: "Chromium",
+};
+// Most likely to work first.
+const BROWSERS =
+  OS === "windows"
+    ? ["firefox", "edge", "chrome", "brave", "opera", "vivaldi", "chromium"]
+    : OS === "mac"
+      ? ["safari", "firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium"]
+      : ["firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi"];
+
+function YouTubeSignIn({ defaultOpen = false, onChange }: { defaultOpen?: boolean; onChange: () => void }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [config, setConfig] = useState<CookieConfig | null>(null);
+  const [method, setMethod] = useState<CookieConfig["source"]>("off");
+  const [browser, setBrowser] = useState(BROWSERS[0]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const sync = (c: CookieConfig) => {
+    setConfig(c);
+    setMethod(c.source);
+    if (c.source === "browser") setBrowser(c.browser);
+  };
+  useEffect(() => {
+    getCookieConfig().then(sync).catch(() => {});
+  }, []);
+
+  async function apply(change: () => Promise<CookieConfig>) {
+    setBusy(true);
+    setError("");
+    try {
+      sync(await change());
+      onChange();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function choose(m: CookieConfig["source"]) {
+    setMethod(m);
+    setError("");
+    if (!config || m === config.source || removesImportedCookies(config.source, m)) return;
+    if (m === "off") apply(turnOffCookies);
+    if (m === "browser") apply(() => setBrowserCookies(browser));
+  }
+  /** The chosen tab would delete the imported file: wait for a click on its button. */
+  const mustConfirm = !!config && removesImportedCookies(config.source, method);
+
+  async function pickFile() {
+    const picked = await openDialog({
+      title: "Import YouTube cookies",
+      filters: [{ name: "cookies.txt", extensions: ["txt"] }],
+    });
+    if (typeof picked === "string") apply(() => importCookieFile(picked));
+  }
+
+  const summary =
+    config?.source === "browser"
+      ? `From ${BROWSER_NAMES[config.browser] ?? config.browser}`
+      : config?.source === "file"
+        ? "From cookies.txt"
+        : "Off";
+  const chromium = !["firefox", "safari"].includes(browser);
+
+  return (
+    <section className="dl-card dl-signin">
+      <button className="dl-signin-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span className="dl-label">YouTube sign-in</span>
+        <span className={`dl-signin-state ${config && config.source !== "off" ? "is-on" : ""}`}>{summary}</span>
+        <Icon d="M6 9l6 6 6-6" size={14} />
+      </button>
+
+      {open && (
+        <div className="dl-signin-body">
+          <p className="dl-hint">
+            If YouTube asks you to confirm you’re not a bot, or a video is age-restricted, FocusTube can sign in with
+            your YouTube cookies. They stay on this computer.{" "}
+            <button className="linkbtn accent" onClick={() => openUrl(COOKIES_FAQ)}>
+              Learn more
+            </button>
+          </p>
+
+          <Segmented
+            value={method}
+            onChange={choose}
+            options={[
+              { value: "off", label: "Off" },
+              { value: "browser", label: "From a browser" },
+              { value: "file", label: "cookies.txt" },
+            ]}
+          />
+
+          {method === "browser" && (
+            <>
+              <label className="dl-field">
+                <span className="dl-label">Browser</span>
+                <select
+                  className="dl-select"
+                  value={browser}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const b = e.target.value;
+                    setBrowser(b);
+                    if (!mustConfirm) apply(() => setBrowserCookies(b));
+                  }}
+                >
+                  {BROWSERS.map((b) => (
+                    <option key={b} value={b}>
+                      {BROWSER_NAMES[b]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="dl-hint">
+                {OS === "windows" && chromium
+                  ? "Chrome, Edge and other Chromium browsers lock their cookies on Windows, so this often fails. Firefox or a cookies.txt file works reliably."
+                  : browser === "safari"
+                    ? "macOS may ask you to give FocusTube Full Disk Access (System Settings → Privacy & Security) to read Safari’s cookies."
+                    : `Sign in to YouTube in ${BROWSER_NAMES[browser]} first.`}
+              </p>
+            </>
+          )}
+
+          {mustConfirm && (
+            <>
+              <p className="dl-hint">You’re signed in with cookies.txt. Switching removes the imported cookies.</p>
+              <button
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => apply(method === "off" ? turnOffCookies : () => setBrowserCookies(browser))}
+              >
+                {method === "off" ? "Turn off sign-in" : `Use ${BROWSER_NAMES[browser]} instead`}
+              </button>
+            </>
+          )}
+
+          {method === "file" && (
+            <>
+              <button className="dl-folder" onClick={pickFile} disabled={busy}>
+                <Icon d={icons.folder} />
+                <span className="dl-folder-text">
+                  <b>{config?.source === "file" ? "cookies.txt imported" : "Choose a cookies.txt file"}</b>
+                  {config?.source === "file" && (
+                    <small>
+                      {config.cookieCount} YouTube {config.cookieCount === 1 ? "cookie" : "cookies"}
+                    </small>
+                  )}
+                </span>
+                <span className="dl-folder-change">{config?.source === "file" ? "Replace" : "Choose"}</span>
+              </button>
+              <p className="dl-hint">
+                Open a private window, sign in to YouTube, export youtube.com cookies with an extension such as “Get
+                cookies.txt LOCALLY”, then close the window. Signing in from a private window stops YouTube from
+                replacing the cookies, so they keep working.
+              </p>
+            </>
+          )}
+
+          {method !== "off" && (
+            <p className="dl-hint">
+              Downloading a lot while signed in can get the account rate-limited by YouTube, so a spare account is
+              safer.
+            </p>
+          )}
+          {busy && <div className="spinner tiny" />}
+          {error && <p className="error">{error}</p>}
+        </div>
+      )}
     </section>
   );
 }

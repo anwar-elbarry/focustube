@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getHistoryItem, historyKey, recordHistory, resumable } from "./history";
+import { VideoView, isDefaultView, useElementSize, videoStyle } from "./view";
 
 export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+export const isAudioPath = (path: string) => /\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(path);
 
 /**
  * Plays a file from disk (offline). Exposes the same small control surface
@@ -10,17 +12,23 @@ export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
  */
 export default function LocalPlayer({
   path,
+  view,
   onPlayer,
   onResume,
+  onDoubleClick,
 }: {
   path: string;
+  view: VideoView;
+  onDoubleClick?: () => void;
   onPlayer?: (player: any) => void;
   onResume?: (position: number) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const box = useElementSize();
+  const [sourceAspect, setSourceAspect] = useState(16 / 9);
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const isAudio = /\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(path);
+  const isAudio = isAudioPath(path);
 
   // Files are only served after the backend allows this exact path.
   useEffect(() => {
@@ -58,6 +66,7 @@ export default function LocalPlayer({
       });
 
     const onLoaded = () => {
+      if (v.videoWidth && v.videoHeight) setSourceAspect(v.videoWidth / v.videoHeight);
       if (saved && resumable(saved.position, v.duration)) {
         v.currentTime = saved.position;
         onResume?.(saved.position);
@@ -108,14 +117,23 @@ export default function LocalPlayer({
     );
   }
 
+  const style =
+    isAudio || isDefaultView(view) || !box.width ? undefined : videoStyle(box.width, box.height, sourceAspect, view);
+
   return (
-    <div className={`local-player ${isAudio ? "is-audio" : ""}`}>
+    <div className={`local-player ${isAudio ? "is-audio" : ""}`} ref={box.ref}>
       {isAudio && <div className="local-audio-title">{fileName(path)}</div>}
       {src && (
         <video
           ref={ref}
           src={src}
+          style={style}
           controls
+          // The video's own full screen would hide FocusTube's captions;
+          // the app's full screen (F / double-click) is used instead.
+          controlsList="nofullscreen noremoteplayback"
+          disablePictureInPicture
+          onDoubleClick={isAudio ? undefined : onDoubleClick}
           autoPlay
           onError={() => setError("This file’s format can’t be played here. Try MP4, WebM or MP3.")}
         />

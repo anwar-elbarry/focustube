@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, icons } from "./Icon";
-import { CaptionPrefs, Captions, Track, langName } from "./captions";
+import { CAPTION_SHOW, CaptionPrefs, Captions, EmbeddedInfo, Track, langName } from "./captions";
+import { ffmpegInstallHint } from "./downloads";
 
 const TRANSLATE_LANGS = ["ar", "en", "fr", "es", "de", "it", "pt", "ru", "tr", "hi", "ja", "ko", "zh", "nl", "pl", "id"];
 
@@ -30,11 +31,13 @@ export default function CaptionsMenu({
   prefs,
   onPrefs,
   isFile,
+  embedded,
   strip,
   onToggleStrip,
   onOpenTranscript,
   onLoadFile,
   onSetup,
+  onRecheckFfmpeg,
   aiReady,
   translating,
   onTranslate,
@@ -42,8 +45,12 @@ export default function CaptionsMenu({
   delay,
   onDelay,
   onFindOnline,
+  onExport,
+  onExtractAll,
   onClose,
 }: {
+  onExport: (slot: "primary" | "secondary") => void;
+  onExtractAll: () => void;
   delay: number;
   onDelay: (d: number) => void;
   onFindOnline: () => void;
@@ -55,14 +62,17 @@ export default function CaptionsMenu({
   prefs: CaptionPrefs;
   onPrefs: (p: CaptionPrefs) => void;
   isFile: boolean;
+  embedded: EmbeddedInfo;
   strip: boolean;
   onToggleStrip: () => void;
   onOpenTranscript: () => void;
   onLoadFile: () => void;
   onSetup: () => void;
+  onRecheckFfmpeg: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const ffmpegHint = ffmpegInstallHint(navigator.userAgent);
   const userLang = (navigator.language || "en").split("-")[0];
   const [target, setTarget] = useState(prefs.lang2 ?? (userLang !== "en" ? userLang : "ar"));
   const targetLangs = [target, ...TRANSLATE_LANGS.filter((l) => l !== target)];
@@ -81,13 +91,14 @@ export default function CaptionsMenu({
   }, [onClose]);
 
   const set = (patch: Partial<CaptionPrefs>) => onPrefs({ ...prefs, ...patch });
+  const embeddedCount = c.tracks.filter((t) => t.stream != null).length;
 
   const statusLine =
     c.status === "loading"
       ? "Loading captions…"
       : c.status === "none"
         ? isFile
-          ? "No subtitle file found next to this video."
+          ? "No subtitles found in or next to this video."
           : "This video has no captions."
         : c.status === "error"
           ? c.error || "Couldn’t load captions."
@@ -127,6 +138,21 @@ export default function CaptionsMenu({
           )
         )}
 
+        {isFile && embedded.needsFfmpeg && (
+          <div className="menu-note">
+            Reading subtitles inside the video (MKV, MP4) needs FFmpeg. {ffmpegHint}
+            <button className="linkbtn accent" onClick={ffmpegHint ? onRecheckFfmpeg : onSetup}>
+              {ffmpegHint ? "Check again" : "Set up now"}
+            </button>
+          </div>
+        )}
+        {isFile && embedded.imageTracks > 0 && (
+          <div className="menu-note">
+            {embedded.imageTracks === 1 ? "1 subtitle track is" : `${embedded.imageTracks} subtitle tracks are`} picture-based
+            (PGS / VobSub) and can’t be shown.
+          </div>
+        )}
+
         {c.tracks.length > 0 && (
           <>
             <label className="menu-field">
@@ -151,13 +177,39 @@ export default function CaptionsMenu({
                 onChange={(e) => {
                   const t = c.tracks.find((x) => x.id === e.target.value) ?? null;
                   c.setSecondaryId(t?.id ?? null);
-                  set({ lang2: baseLang(t) });
+                  // Picking a second language means wanting to see it.
+                  set({ lang2: baseLang(t), ...(t && prefs.show === "main" ? { show: "both" } : {}) });
                 }}
               >
                 <option value="">Off</option>
                 <TrackOptions tracks={c.tracks.filter((t) => t.id !== c.primary?.id)} />
               </select>
             </label>
+            {c.secondary && (
+              <div className="menu-field">
+                <span>
+                  Show <kbd>V</kbd>
+                </span>
+                <div className="segmented">
+                  {CAPTION_SHOW.map((o) => (
+                    <button
+                      key={o.id}
+                      className={prefs.show === o.id ? "is-on" : ""}
+                      onClick={() => set({ enabled: true, show: o.id })}
+                      title={
+                        o.id === "main"
+                          ? `Only ${c.primary?.label ?? "the main subtitles"}`
+                          : o.id === "second"
+                            ? `Only ${c.secondary?.label}`
+                            : "Both, one under the other"
+                      }
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -196,9 +248,10 @@ export default function CaptionsMenu({
                     ))}
                   </select>
                   <button className="menu-chip" onClick={() => onTranslate(target)}>
-                    Translate
+                    Translate…
                   </button>
                 </div>
+                <div className="menu-hint">Saved as a subtitle file — you choose where.</div>
                 {translating?.error && <div className="menu-note is-error">{translating.error}</div>}
               </>
             )}
@@ -226,6 +279,34 @@ export default function CaptionsMenu({
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {c.primary && (
+          <div className="menu-field">
+            <span>Save as a file</span>
+            <div className="export-row">
+              {c.secondary ? (
+                <>
+                  <button className="menu-chip" onClick={() => onExport("primary")} title={c.primary.label}>
+                    <Icon d={icons.download} size={14} /> Main
+                  </button>
+                  <button className="menu-chip" onClick={() => onExport("secondary")} title={c.secondary.label}>
+                    <Icon d={icons.download} size={14} /> Second
+                  </button>
+                </>
+              ) : (
+                <button className="menu-chip" onClick={() => onExport("primary")} title={c.primary.label}>
+                  <Icon d={icons.download} size={14} /> Save subtitles…
+                </button>
+              )}
+            </div>
+            {isFile && embeddedCount > 0 && (
+              <button className="menu-chip" onClick={onExtractAll}>
+                <Icon d={icons.folder} size={14} /> Extract all {embeddedCount > 1 ? `${embeddedCount} tracks ` : ""}from
+                the video…
+              </button>
+            )}
           </div>
         )}
 

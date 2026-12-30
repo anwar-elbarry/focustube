@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,11 +61,9 @@ fn ytdlp_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(bin_dir(app)?.join(format!("yt-dlp{EXE}")))
 }
 
-/// Directory containing `name`: our managed bin dir first, then PATH plus the
-/// usual Homebrew/system locations (GUI apps on macOS don't inherit the shell
-/// PATH).
-fn find_tool(app: &AppHandle, name: &str) -> Option<PathBuf> {
-    let file = format!("{name}{EXE}");
+/// Where tools may live: our managed bin dir first, then PATH plus the usual
+/// Homebrew/system locations (GUI apps on macOS don't inherit the shell PATH).
+fn tool_dirs(app: &AppHandle) -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = bin_dir(app).ok().into_iter().collect();
     if let Some(path) = std::env::var_os("PATH") {
         candidates.extend(std::env::split_paths(&path));
@@ -74,11 +73,30 @@ fn find_tool(app: &AppHandle, name: &str) -> Option<PathBuf> {
             .iter()
             .map(PathBuf::from),
     );
-    candidates.into_iter().find(|d| d.join(&file).is_file())
+    candidates
+}
+
+/// Directory containing `name`.
+fn find_tool(app: &AppHandle, name: &str) -> Option<PathBuf> {
+    dir_with(&tool_dirs(app), &[name])
+}
+
+/// First directory holding every one of `names`.
+fn dir_with(candidates: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .find(|d| names.iter().all(|n| d.join(format!("{n}{EXE}")).is_file()))
+        .cloned()
+}
+
+fn needs_setup(ytdlp: bool, ffmpeg: bool, ffprobe: bool, can_install_ffmpeg: bool) -> bool {
+    !ytdlp || (!(ffmpeg && ffprobe) && can_install_ffmpeg)
 }
 
 fn ffmpeg_dir(app: &AppHandle) -> Option<PathBuf> {
-    find_tool(app, "ffmpeg")
+    let dirs = tool_dirs(app);
+    // yt-dlp looks for ffprobe in the same folder (MP3 conversion needs it).
+    dir_with(&dirs, &["ffmpeg", "ffprobe"]).or_else(|| dir_with(&dirs, &["ffmpeg"]))
 }
 
 /// YouTube increasingly needs a JS runtime to unlock all formats; use one if
@@ -89,7 +107,46 @@ fn js_runtime_arg(app: &AppHandle) -> Option<String> {
     })
 }
 
-pub(crate) fn ytdlp_cmd(app: &AppHandle) -> Result<Command, String> {
+fn hide_console(cmd: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = cmd;
+}
+
+/// A yt-dlp command and the private cookie file it reads. After `spawn`, keep
+/// this alive until the process has exited: dropping it deletes the cookies.
+pub(crate) struct YtDlp {
+    cmd: Command,
+    _cookies: Option<crate::cookies::CookieJar>,
+}
+
+impl Deref for YtDlp {
+    type Target = Command;
+    fn deref(&self) -> &Command {
+        &self.cmd
+    }
+}
+
+impl DerefMut for YtDlp {
+    fn deref_mut(&mut self) -> &mut Command {
+        &mut self.cmd
+    }
+}
+
+/// yt-dlp with the user's YouTube sign-in (cookies), if any.
+pub(crate) fn ytdlp_cmd(app: &AppHandle) -> Result<YtDlp, String> {
+    let mut cmd = ytdlp_base(app)?;
+    let (args, cookies) = crate::cookies::args(app)?;
+    cmd.args(args);
+    Ok(YtDlp { cmd, _cookies: cookies })
+}
+
+fn ytdlp_base(app: &AppHandle) -> Result<Command, String> {
     let mut cmd = Command::new(ytdlp_path(app)?);
     cmd.env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1")
@@ -97,13 +154,17 @@ pub(crate) fn ytdlp_cmd(app: &AppHandle) -> Result<Command, String> {
     if let Some(rt) = js_runtime_arg(app) {
         cmd.args(["--js-runtimes", &rt]);
     }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+    hide_console(&mut cmd);
     Ok(cmd)
+}
+
+/// `ffmpeg` / `ffprobe` (managed or from the system), or None when missing.
+pub(crate) fn tool_cmd(app: &AppHandle, name: &str) -> Option<Command> {
+    let dir = find_tool(app, name)?;
+    let mut cmd = Command::new(dir.join(format!("{name}{EXE}")));
+    cmd.stdin(Stdio::null());
+    hide_console(&mut cmd);
+    Some(cmd)
 }
 
 /// Turn yt-dlp's stderr into one short, human-readable message.
@@ -124,7 +185,26 @@ pub(crate) fn clean_error(stderr: &str) -> String {
                 None => msg.to_string(),
             }
         })
+        .map(friendly_cookie_error)
         .unwrap_or_else(|| "yt-dlp failed".into())
+}
+
+/// yt-dlp's sign-in and browser-cookie errors point at CLI flags; say what
+/// to do in the app instead.
+fn friendly_cookie_error(msg: String) -> String {
+    if let Some((head, _)) = msg.split_once(" Use --cookies") {
+        return format!("{head} Set up YouTube sign-in in the Download panel, or refresh it if it's already on.");
+    }
+    if msg.contains("Could not copy") && msg.contains("cookie database") {
+        return "Couldn't read the browser's cookies while it's open. Close it and try again, or import a cookies.txt file instead.".into();
+    }
+    if msg.contains("Failed to decrypt with DPAPI") {
+        return "This browser locks its cookies on Windows. Use Firefox, or import a cookies.txt file instead.".into();
+    }
+    if msg.starts_with("could not find") && msg.contains("cookies database") {
+        return "Couldn't find that browser's cookies. Is it installed and signed in to YouTube?".into();
+    }
+    msg
 }
 
 // ---------- Setup ----------
@@ -134,6 +214,7 @@ pub(crate) fn clean_error(stderr: &str) -> String {
 pub struct Status {
     ytdlp: bool,
     ffmpeg: bool,
+    ffprobe: bool,
     needs_setup: bool,
 }
 
@@ -141,10 +222,12 @@ pub struct Status {
 pub fn downloader_status(app: AppHandle) -> Result<Status, String> {
     let ytdlp = ytdlp_path(&app)?.is_file();
     let ffmpeg = ffmpeg_dir(&app).is_some();
+    let ffprobe = find_tool(&app, "ffprobe").is_some();
     Ok(Status {
         ytdlp,
         ffmpeg,
-        needs_setup: !ytdlp || (!ffmpeg && FFMPEG_ZIP_URL.is_some()),
+        ffprobe,
+        needs_setup: needs_setup(ytdlp, ffmpeg, ffprobe, FFMPEG_ZIP_URL.is_some()),
     })
 }
 
@@ -210,7 +293,8 @@ fn install_blocking(app: &AppHandle) -> Result<(), String> {
         }
     }
 
-    if let (Some(url), None) = (FFMPEG_ZIP_URL, ffmpeg_dir(app)) {
+    let has_ffmpeg = find_tool(app, "ffmpeg").is_some() && find_tool(app, "ffprobe").is_some();
+    if let (Some(url), false) = (FFMPEG_ZIP_URL, has_ffmpeg) {
         let zip_path = dir.join("ffmpeg.zip");
         fetch_to_file(app, "ffmpeg", url, &zip_path)?;
         let _ = app.emit("downloader-setup", SetupProgress { stage: "extract", received: 0, total: None });
@@ -246,7 +330,7 @@ fn self_update_once(app: &AppHandle, state: &Downloads) {
     if state.updated.swap(true, Ordering::SeqCst) {
         return;
     }
-    if let Ok(mut cmd) = ytdlp_cmd(app) {
+    if let Ok(mut cmd) = ytdlp_base(app) {
         thread::spawn(move || {
             let _ = cmd.arg("-U").stdout(Stdio::null()).stderr(Stdio::null()).status();
         });
@@ -405,7 +489,8 @@ pub fn fetch_sizes(
         chunks[i % n].push(id);
     }
     for chunk in chunks {
-        let mut child = ytdlp_cmd(&app)?
+        let mut ytdlp = ytdlp_cmd(&app)?;
+        let mut child = ytdlp
             .args(["-j", "--skip-download", "--no-playlist", "--ignore-errors", "--ignore-config", "--no-warnings", "--"])
             .args(chunk.iter().map(|id| format!("https://www.youtube.com/watch?v={id}")))
             .stdout(Stdio::piped())
@@ -427,6 +512,7 @@ pub fn fetch_sizes(
                 let _ = app.emit("video-size", SizeEvent { key: key.clone(), id, sizes });
             }
             let _ = child.wait();
+            drop(ytdlp);
             if let Some(pids) = app.state::<Downloads>().size_pids.lock().unwrap().get_mut(&key) {
                 pids.retain(|p| *p != pid);
             }
@@ -580,7 +666,8 @@ pub fn start_download(
     args: DownloadArgs,
 ) -> Result<(), String> {
     let ffmpeg = ffmpeg_dir(&app);
-    let mut child = ytdlp_cmd(&app)?
+    let mut ytdlp = ytdlp_cmd(&app)?;
+    let mut child = ytdlp
         .args(build_args(&args, ffmpeg.as_deref())?)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -641,6 +728,7 @@ pub fn start_download(
         }
 
         let ok = child.wait().map(|s| s.success()).unwrap_or(false);
+        drop(ytdlp);
         let _ = err_thread.join();
         let downloads = app.state::<Downloads>();
         downloads.pids.lock().unwrap().remove(&id);
@@ -713,4 +801,33 @@ pub fn show_in_folder(path: String) -> Result<(), String> {
         Command::new("xdg-open").arg(dir).spawn().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_ffprobe_needs_setup_only_where_we_can_install_it() {
+        assert!(needs_setup(true, true, false, true));
+        assert!(needs_setup(true, false, true, true));
+        assert!(!needs_setup(true, true, true, true));
+        assert!(!needs_setup(true, false, false, false));
+        assert!(needs_setup(false, true, true, false));
+    }
+
+    #[test]
+    fn prefers_the_folder_that_has_every_tool() {
+        let root = std::env::temp_dir().join(format!("focustube-tools-{}", std::process::id()));
+        let (partial, full) = (root.join("partial"), root.join("full"));
+        fs::create_dir_all(&partial).unwrap();
+        fs::create_dir_all(&full).unwrap();
+        fs::write(partial.join(format!("ffmpeg{EXE}")), "").unwrap();
+        fs::write(full.join(format!("ffmpeg{EXE}")), "").unwrap();
+        fs::write(full.join(format!("ffprobe{EXE}")), "").unwrap();
+        let dirs = [partial.clone(), full.clone()];
+        assert_eq!(dir_with(&dirs, &["ffmpeg", "ffprobe"]), Some(full));
+        assert_eq!(dir_with(&dirs, &["ffmpeg"]), Some(partial));
+        fs::remove_dir_all(root).unwrap();
+    }
 }

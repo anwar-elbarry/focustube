@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Icon, icons } from "./Icon";
 import { PRESETS, Preset, TimerState, formatClock } from "./focusTimer";
 import type { UpdateInfo } from "./updates";
+import { ASPECTS, FIT_MODES, VideoView, ZOOM, clampZoom, isDefaultView } from "./view";
 
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -12,6 +13,11 @@ export default function MoreMenu({
   onSpeed,
   mini,
   onToggleMini,
+  fullscreen,
+  onToggleFullscreen,
+  view,
+  onView,
+  isYouTube,
   onClickThrough,
   timer,
   onStartTimer,
@@ -31,6 +37,12 @@ export default function MoreMenu({
   onSpeed: (s: number) => void;
   mini: boolean;
   onToggleMini: () => void;
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
+  /** Null when nothing visual is playing. */
+  view: VideoView | null;
+  onView: (v: VideoView) => void;
+  isYouTube: boolean;
   onClickThrough: () => void;
   timer: TimerState | null;
   onStartTimer: (p: Preset) => void;
@@ -81,8 +93,84 @@ export default function MoreMenu({
         </div>
       </div>
 
+      {view && (
+        <>
+          <div className="menu-sep" />
+          <div className="menu-section">
+            <div className="menu-label">
+              Video view <kbd>Z</kbd> <kbd>A</kbd> <kbd>+</kbd> <kbd>−</kbd>
+              {!isDefaultView(view) && (
+                <button className="linkbtn menu-label-action" onClick={() => onView({ fit: "fit", aspect: "auto", zoom: 1 })}>
+                  Reset
+                </button>
+              )}
+            </div>
+            <div className="segmented">
+              {FIT_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  className={view.fit === m.id ? "is-on" : ""}
+                  onClick={() => onView({ ...view, fit: m.id })}
+                  title={m.hint}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div className="segmented">
+              {ASPECTS.map((a) => (
+                <button
+                  key={a}
+                  className={view.aspect === a ? "is-on" : ""}
+                  onClick={() => onView({ ...view, aspect: a })}
+                  title={a === "auto" ? "The video's own shape" : `Force ${a}`}
+                >
+                  {a === "auto" ? "Auto" : a}
+                </button>
+              ))}
+            </div>
+            <div className="zoom-row">
+              <span>Zoom</span>
+              <button
+                className="menu-chip"
+                onClick={() => onView({ ...view, zoom: clampZoom(view.zoom - ZOOM.step) })}
+                disabled={view.zoom <= ZOOM.min}
+                title="Zoom out (−)"
+              >
+                −
+              </button>
+              <input
+                type="range"
+                min={ZOOM.min}
+                max={ZOOM.max}
+                step={ZOOM.step}
+                value={view.zoom}
+                onChange={(e) => onView({ ...view, zoom: clampZoom(parseFloat(e.target.value)) })}
+              />
+              <button
+                className="menu-chip"
+                onClick={() => onView({ ...view, zoom: clampZoom(view.zoom + ZOOM.step) })}
+                disabled={view.zoom >= ZOOM.max}
+                title="Zoom in (+)"
+              >
+                +
+              </button>
+              <span className="zoom-value">{Math.round(view.zoom * 100)}%</span>
+            </div>
+            {isYouTube && (view.fit === "fill" || view.zoom > 1) && (
+              <div className="menu-note">YouTube's control bar may be cropped — keyboard shortcuts still work.</div>
+            )}
+          </div>
+        </>
+      )}
+
       <div className="menu-sep" />
 
+      <button className="menu-item" onClick={act(onToggleFullscreen)} role="menuitem">
+        <Icon d={fullscreen ? icons.fullscreenExit : icons.fullscreen} />
+        <span>{fullscreen ? "Exit full screen" : "Full screen"}</span>
+        <kbd>F</kbd>
+      </button>
       <button className="menu-item" onClick={act(onToggleMini)} role="menuitem">
         <Icon d={mini ? icons.expand : icons.mini} />
         <span>{mini ? "Exit mini player" : "Mini player"}</span>

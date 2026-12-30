@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Player, { PlaylistState } from "./Player";
-import LocalPlayer, { fileName } from "./LocalPlayer";
+import LocalPlayer, { fileName, isAudioPath } from "./LocalPlayer";
 import DownloadPanel from "./DownloadPanel";
 import PlaylistPanel from "./PlaylistPanel";
 import MoreMenu, { SPEEDS } from "./MoreMenu";
@@ -12,13 +12,18 @@ import type { Mode } from "./downloads";
 import { translateCues, useAiConfig } from "./ai";
 import CaptionOverlay from "./CaptionOverlay";
 import TranscriptPanel from "./TranscriptPanel";
+import SubtitlePlacement, { Placement } from "./SubtitlePlacement";
 import { Icon, icons } from "./Icon";
 import { formatDuration, getStatus, isActive, useDownloads } from "./downloads";
 import {
+  CAPTION_SHOW,
   CaptionPrefs,
   CaptionSource,
   Cue,
   langName,
+  subtitleFileText,
+  translationOrigin,
+  trackFileTag,
   loadCaptionPrefs,
   parseSubtitles,
   saveCaptionPrefs,
@@ -29,11 +34,15 @@ import { HistoryItem, loadHistory, removeHistory } from "./history";
 import { chime, formatClock, useFocusTimer } from "./focusTimer";
 import { checkForUpdate, useUpdateCheck } from "./updates";
 import { parsePlaylistId, parseVideoId, thumbUrl } from "./youtube";
+import { isTypingTarget, letterKey } from "./keys";
+import { waitForSize } from "./windowBounds";
+import { ASPECTS, DEFAULT_VIEW, FIT_MODES, VideoView, ZOOM, clampZoom, loadFit, saveFit } from "./view";
+import { invoke } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { LogicalSize, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { open } from "@tauri-apps/plugin-shell";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 
 const SITE = "https://focustube-puce.vercel.app";
 const CLICK_THROUGH_KEY = "CommandOrControl+Alt+C";
@@ -48,6 +57,8 @@ const STRIP = { youtubeHeight: 200, youtubeMinWidth: 760, fileHeight: 96, fileMi
 // AI translations made this session, keyed by video + track + language, so
 // switching back and forth never pays for the same translation twice.
 const translationCache = new Map<string, Cue[]>();
+
+type Bounds = { pos: PhysicalPosition; size: PhysicalSize };
 
 type Toast = {
   id: number;
@@ -78,6 +89,9 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [mini, setMini] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [view, setViewState] = useState<VideoView>(() => ({ ...DEFAULT_VIEW, fit: loadFit() }));
+  const [placement, setPlacement] = useState<Placement | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>(loadHistory);
@@ -86,12 +100,16 @@ export default function App() {
   const [capMenuOpen, setCapMenuOpen] = useState(false);
   const [strip, setStrip] = useState(false);
   const [toolsReady, setToolsReady] = useState(false);
+  /** FFmpeg and ffprobe: subtitles inside local videos can be read. */
+  const [ffmpegReady, setFfmpegReady] = useState(false);
 
   const downloads = useDownloads();
   const activeDownloads = downloads.jobs.filter(isActive).length;
   const playerRef = useRef<any>(null);
   const speedRef = useRef(1);
-  const savedBounds = useRef<{ pos: PhysicalPosition; size: PhysicalSize } | null>(null);
+  const savedBounds = useRef<Bounds | null>(null);
+  /** The normal window, from just before it went full screen. */
+  const boundsBeforeFullscreen = useRef<Bounds | null>(null);
   const appWindow = getCurrentWindow();
   const hasSource = !!(videoId || listId || filePath);
   const hasPlaylist = !!listId && !!playlist && playlist.ids.length > 1;
@@ -105,7 +123,7 @@ export default function App() {
       ? { kind: "youtube", videoId: currentVideoId }
       : null;
   const capActive = capPrefs.enabled || sheet === "transcript" || strip;
-  const captions = useCaptions(capSource, capActive, toolsReady, capPrefs);
+  const captions = useCaptions(capSource, capActive, filePath ? ffmpegReady : toolsReady, capPrefs);
   const time = usePlayerTime(playerRef, capActive && hasSource);
   const setCapPrefs = (p: CaptionPrefs) => {
     setCapPrefsState(p);
@@ -115,17 +133,28 @@ export default function App() {
   const capSourceKey = filePath ?? currentVideoId ?? "";
   useEffect(() => {
     setTranslating(null);
+    setPlacement(null);
     setSubDelay(0);
+    // A forced aspect or zoom belongs to one video; the fit mode sticks.
+    setViewState((v) => ({ ...v, aspect: "auto", zoom: 1 }));
   }, [capSourceKey]);
   // The clock captions are matched against, after the timing adjustment.
   const capTime = time - subDelay;
+  // For work that outlives the render it started in (AI translations).
+  const live = useRef({ videoKey: capSourceKey, subDelay });
+  live.current = { videoKey: capSourceKey, subDelay };
 
-  // yt-dlp may get installed from the downloads panel at any time.
+  // The tools may get installed (downloads panel, or outside the app) at any time.
+  const checkTools = useCallback(async () => {
+    const s = await getStatus().catch(() => null);
+    if (!s) return false;
+    setToolsReady(s.ytdlp);
+    setFfmpegReady(s.ffmpeg && s.ffprobe);
+    return s.ffmpeg && s.ffprobe;
+  }, []);
   useEffect(() => {
-    getStatus()
-      .then((s) => setToolsReady(s.ytdlp))
-      .catch(() => {});
-  }, [sheet]);
+    checkTools();
+  }, [sheet, checkTools]);
 
   // ---------- Toasts ----------
   const toastTimer = useRef<number>();
@@ -159,6 +188,21 @@ export default function App() {
     appWindow.setAlwaysOnTop(pinned);
   }, [pinned, appWindow]);
 
+  // Stay in sync when full screen changes outside the app (OS shortcuts).
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let gone = false;
+    appWindow
+      .onResized(() => {
+        appWindow.isFullscreen().then(setFullscreen).catch(() => {});
+      })
+      .then((u) => (gone ? u() : (unlisten = u)));
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, [appWindow]);
+
   useEffect(() => {
     const refresh = () => setHistory(loadHistory());
     window.addEventListener("focustube-history", refresh);
@@ -183,6 +227,56 @@ export default function App() {
     const i = SPEEDS.indexOf(speedRef.current);
     const next = SPEEDS[Math.min(Math.max((i < 0 ? 1 : i) + dir, 0), SPEEDS.length - 1)];
     if (next !== speedRef.current) changeSpeed(next);
+  }
+
+  async function readBounds(): Promise<Bounds> {
+    const [pos, size] = await Promise.all([appWindow.outerPosition(), appWindow.outerSize()]);
+    return { pos, size };
+  }
+
+  /** Leave full screen and wait for the normal window; returns its bounds. */
+  async function leaveFullscreen(): Promise<Bounds> {
+    const before = boundsBeforeFullscreen.current;
+    await setFullscreenMode(false);
+    await waitForSize(() => appWindow.outerSize(), before?.size ?? null);
+    return before ?? readBounds();
+  }
+
+  async function setFullscreenMode(on: boolean) {
+    if (on) {
+      const normal = strip || mini ? savedBounds.current : null;
+      // Full screen starts from the normal window, not the mini player or strip.
+      if (strip) await toggleStrip();
+      else if (mini) await toggleMini();
+      setMenuOpen(false);
+      boundsBeforeFullscreen.current = normal ?? (await readBounds());
+    } else {
+      boundsBeforeFullscreen.current = null;
+    }
+    await appWindow.setFullscreen(on);
+    setFullscreen(on);
+  }
+
+  function changeView(next: VideoView, announce?: string) {
+    setViewState(next);
+    saveFit(next.fit);
+    if (announce) showToast(announce, undefined, 1200);
+  }
+
+  function cycleFit() {
+    const i = FIT_MODES.findIndex((m) => m.id === view.fit);
+    const next = FIT_MODES[(i + 1) % FIT_MODES.length];
+    changeView({ ...view, fit: next.id }, `${next.label} — ${next.hint.toLowerCase()}`);
+  }
+
+  function cycleAspect() {
+    const next = ASPECTS[(ASPECTS.indexOf(view.aspect) + 1) % ASPECTS.length];
+    changeView({ ...view, aspect: next }, next === "auto" ? "Aspect ratio: original" : `Aspect ratio: ${next}`);
+  }
+
+  function stepZoom(dir: 1 | -1) {
+    const zoom = clampZoom(view.zoom + dir * ZOOM.step);
+    if (zoom !== view.zoom) changeView({ ...view, zoom }, `Zoom ${Math.round(zoom * 100)}%`);
   }
 
   function playYouTube(vid: string | null, list: string | null, url: string) {
@@ -270,6 +364,7 @@ export default function App() {
   }
 
   async function toggleStrip() {
+    const normal = fullscreen ? await leaveFullscreen() : null;
     if (strip) {
       await restoreBounds();
       await appWindow.setMinSize(new LogicalSize(MIN_SIZE.width, MIN_SIZE.height));
@@ -277,13 +372,10 @@ export default function App() {
       return;
     }
     if (!hasSource) return;
-    const [pos, size, scale] = await Promise.all([
-      appWindow.outerPosition(),
-      appWindow.outerSize(),
-      appWindow.scaleFactor(),
-    ]);
+    const [bounds, scale] = await Promise.all([normal ?? readBounds(), appWindow.scaleFactor()]);
+    const { size } = bounds;
     // Coming from mini mode, keep the original (pre-mini) bounds.
-    if (!mini || !savedBounds.current) savedBounds.current = { pos, size };
+    if (!mini || !savedBounds.current) savedBounds.current = bounds;
     const isFile = !!filePath;
     const h = isFile ? STRIP.fileHeight : STRIP.youtubeHeight;
     const minW = isFile ? STRIP.fileMinWidth : STRIP.youtubeMinWidth;
@@ -299,18 +391,18 @@ export default function App() {
   }
 
   async function toggleMini() {
+    const normal = fullscreen ? await leaveFullscreen() : null;
     if (strip) {
       await toggleStrip();
       return;
     }
     if (!mini) {
-      const [pos, size, monitor, scale] = await Promise.all([
-        appWindow.outerPosition(),
-        appWindow.outerSize(),
+      const [bounds, monitor, scale] = await Promise.all([
+        normal ?? readBounds(),
         currentMonitor(),
         appWindow.scaleFactor(),
       ]);
-      savedBounds.current = { pos, size };
+      savedBounds.current = bounds;
       const w = Math.round(MINI.width * scale);
       const h = Math.round(MINI.height * scale);
       const m = Math.round(MINI.margin * scale);
@@ -346,36 +438,152 @@ export default function App() {
     }
   }
 
+  /** Ask where the translated subtitles go, before paying for them. */
+  /** The video's name, usable as a file name. */
+  function videoStem(): string {
+    const title = filePath
+      ? fileName(filePath).replace(/\.[^.]+$/, "")
+      : (playerRef.current?.getVideoData?.()?.title as string | undefined) || "subtitles";
+    return title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "subtitles";
+  }
+
+  async function pickSubtitlePath(tag: string, label: string, withAss = false): Promise<string | null> {
+    const name = `${videoStem()}.${tag}.srt`;
+    // Next to the video by default, so it's picked up the next time it plays.
+    const defaultPath = filePath ? filePath.replace(/[^\\/]*$/, name) : name;
+    const picked = await saveDialog({
+      title: `Save ${label} subtitles`,
+      defaultPath,
+      filters: [
+        { name: "SubRip subtitles", extensions: ["srt"] },
+        { name: "WebVTT subtitles", extensions: ["vtt"] },
+        ...(withAss ? [{ name: "Advanced SubStation (keeps styling)", extensions: ["ass"] }] : []),
+      ],
+    });
+    if (!picked) return null;
+    const exts = withAss ? /\.(srt|vtt|ass|ssa)$/i : /\.(srt|vtt)$/i;
+    return exts.test(picked) ? picked : `${picked}.srt`;
+  }
+
+  const showInFolder = (path: string) => invoke("show_in_folder", { path }).catch(() => {});
+
+  /** Save the main or second subtitles as a file. */
+  async function exportSubtitles(slot: "primary" | "secondary") {
+    const track = slot === "primary" ? captions.primary : captions.secondary;
+    const cues = slot === "primary" ? captions.cues : captions.cues2;
+    if (!track) return;
+    // Straight from the video keeps the original text and styling, unless
+    // the timing was adjusted: then the shifted lines are what's wanted.
+    const fromVideo = !!filePath && track.stream != null && subDelay === 0;
+    if (!fromVideo && !cues.length) {
+      showToast("These subtitles haven't loaded yet.");
+      return;
+    }
+    const isAss = track.codec === "ass" || track.codec === "ssa";
+    const out = await pickSubtitlePath(trackFileTag(track), track.label, fromVideo && isAss);
+    if (!out) return;
+    try {
+      if (fromVideo) {
+        showToast("Exporting subtitles…", undefined, 0);
+        await invoke("export_embedded_subtitle", { path: filePath, index: track.stream, out });
+      } else {
+        await invoke("save_subtitle_file", { path: out, contents: subtitleFileText(out, cues, subDelay) });
+      }
+      showToast(`Saved ${fileName(out)}`, { label: "Show in folder", run: () => showInFolder(out) }, 6000);
+    } catch (e) {
+      showToast(String(e), undefined, 6000);
+    }
+  }
+
+  /** Every text subtitle track inside the video, saved as .srt files. */
+  async function extractAllSubtitles() {
+    const inside = captions.tracks.filter((t) => t.stream != null);
+    if (!filePath || !inside.length) return;
+    const dir = await openDialog({
+      directory: true,
+      title: "Choose a folder for the subtitle files",
+      defaultPath: filePath.replace(/[\\/][^\\/]*$/, ""),
+    });
+    if (typeof dir !== "string") return;
+    const stem = videoStem();
+    const items = inside.map((t) => ({ index: t.stream, name: `${stem}.${trackFileTag(t)}.srt` }));
+    showToast(`Extracting ${items.length} subtitle track${items.length > 1 ? "s" : ""}…`, undefined, 0);
+    try {
+      const written = await invoke<string[]>("extract_embedded_subtitles", { path: filePath, dir, items });
+      showToast(
+        `Saved ${written.length} subtitle file${written.length === 1 ? "" : "s"}`,
+        { label: "Show in folder", run: () => showInFolder(written[0] ?? dir) },
+        6000
+      );
+    } catch (e) {
+      showToast(String(e), undefined, 6000);
+    }
+  }
+
   async function translateCaptions(lang: string) {
     const source = captions.primary;
     if (!source || !captions.cues.length) return;
-    const videoKey = filePath ?? currentVideoId ?? "";
-    const cacheKey = `${videoKey}|${source.id}|${lang}`;
-    const track = (cues: Cue[]) => ({
-      id: `ai:${lang}`,
-      lang,
-      label: `${langName(lang)} (AI)`,
-      auto: true,
-      cues,
-    });
-    const hit = translationCache.get(cacheKey);
-    if (hit) {
-      captions.addGenerated(track(hit));
+    // Another video can start before this is done (playlists advance on their
+    // own). The file still gets saved, but nothing is shown on that video.
+    const videoKey = capSourceKey;
+    const isCurrent = () => live.current.videoKey === videoKey;
+    const report = (t: Translating) => {
+      if (isCurrent()) setTranslating(t);
+    };
+    const savePath = await pickSubtitlePath(lang, langName(lang));
+    if (!savePath) return;
+    if (isCurrent()) setPlacement(null);
+    const origin = translationOrigin(source, lang);
+    const cacheKey = `${videoKey}|${origin}`;
+    let cues = translationCache.get(cacheKey);
+    if (!cues) {
+      report({ lang, done: 0, total: captions.cues.length });
+      try {
+        cues = await translateCues(captions.cues, lang, (done, total) => report({ lang, done, total }));
+      } catch (e) {
+        if (isCurrent()) setTranslating({ lang, done: 0, total: 0, error: String(e) });
+        else showToast(`${langName(lang)} translation failed: ${e}`, undefined, 6000);
+        return;
+      }
+      translationCache.set(cacheKey, cues);
+      report(null);
+    }
+    const trackId = `ai:${lang}`;
+    if (isCurrent()) {
+      captions.addGenerated({ id: trackId, lang, label: `${langName(lang)} (AI)`, auto: true, cues, origin }, null);
+    }
+    let saved: Pick<Placement, "savedPath" | "saveError"> = { savedPath: savePath };
+    try {
+      const delay = isCurrent() ? live.current.subDelay : subDelay;
+      await invoke("save_subtitle_file", { path: savePath, contents: subtitleFileText(savePath, cues, delay) });
+    } catch (e) {
+      saved = { savedPath: null, saveError: String(e) };
+    }
+    if (!isCurrent()) {
+      if (saved.savedPath) {
+        showToast(`Saved ${fileName(savePath)}`, { label: "Show in folder", run: () => showInFolder(savePath) }, 6000);
+      } else {
+        showToast(`Couldn’t save the ${langName(lang)} subtitles: ${saved.saveError}`, undefined, 6000);
+      }
       return;
     }
-    setTranslating({ lang, done: 0, total: captions.cues.length });
-    try {
-      const cues = await translateCues(captions.cues, lang, (done, total) =>
-        setTranslating({ lang, done, total })
-      );
-      translationCache.set(cacheKey, cues);
-      captions.addGenerated(track(cues));
-      setCapPrefs({ ...capPrefs, enabled: true, lang2: lang });
-      setTranslating(null);
-      showToast(`${langName(lang)} captions ready — shown under the original.`);
-    } catch (e) {
-      setTranslating({ lang, done: 0, total: 0, error: String(e) });
+    setCapMenuOpen(false);
+    setPlacement({ lang, trackId, ...saved });
+  }
+
+  function placeTranslation(slot: "primary" | "secondary") {
+    if (!placement) return;
+    const { trackId, lang } = placement;
+    if (slot === "primary") {
+      captions.setPrimaryId(trackId);
+      if (captions.secondary?.id === trackId) captions.setSecondaryId(null);
+      setCapPrefs({ ...capPrefs, enabled: true, lang, show: capPrefs.show === "second" ? "main" : capPrefs.show });
+    } else {
+      captions.setSecondaryId(trackId);
+      setCapPrefs({ ...capPrefs, enabled: true, lang2: lang, show: "both" });
     }
+    setPlacement(null);
+    showToast(slot === "primary" ? `${langName(lang)} subtitles on` : `${langName(lang)} shown under the main subtitles`);
   }
 
   function applyFoundSubtitles(text: string, label: string, lang: string) {
@@ -462,6 +670,18 @@ export default function App() {
   // ---------- Keyboard ----------
   // Handlers read the latest state through this ref.
   const toggleCaptions = () => setCapPrefs({ ...capPrefs, enabled: !capPrefs.enabled });
+  // Main → second → both, like VLC's V. Only meaningful with two languages.
+  const cycleCaptionShow = () => {
+    if (!captions.secondary) {
+      showToast("Choose a second language in the captions menu first", undefined, 2000);
+      return;
+    }
+    const i = CAPTION_SHOW.findIndex((o) => o.id === capPrefs.show);
+    const next = CAPTION_SHOW[(i + 1) % CAPTION_SHOW.length].id;
+    setCapPrefs({ ...capPrefs, enabled: true, show: next });
+    const name = next === "main" ? captions.primary?.label : next === "second" ? captions.secondary.label : null;
+    showToast(name ? `Subtitles: ${name} only` : "Subtitles: both languages", undefined, 1500);
+  };
   const keyActions = {
     toggleMini,
     openFile,
@@ -469,12 +689,19 @@ export default function App() {
     setClickThroughMode,
     clickThrough,
     toggleCaptions,
+    cycleCaptionShow,
     openTranscript,
     toggleStrip,
     hasSource,
     subDelay,
     changeDelay,
     openSearch,
+    fullscreen,
+    setFullscreenMode,
+    cycleFit,
+    cycleAspect,
+    stepZoom,
+    hasPicture: hasSource && !(filePath && isAudioPath(filePath)),
   };
   const actions = useRef(keyActions);
   actions.current = keyActions;
@@ -514,12 +741,19 @@ export default function App() {
         return;
       }
 
+      if (e.code === "F11") {
+        e.preventDefault();
+        a.setFullscreenMode(!a.fullscreen);
+        return;
+      }
       const el = e.target as HTMLElement | null;
-      const isTextField =
-        el?.tagName === "TEXTAREA" ||
-        el?.isContentEditable ||
-        (el?.tagName === "INPUT" && (el as HTMLInputElement).type !== "range");
-      if (isTextField) return;
+      if (isTypingTarget(el)) return;
+      // Escape closes an open menu or panel first.
+      if (e.key === "Escape" && a.fullscreen && !document.querySelector(".menu, .dl-sheet, .placement")) {
+        e.preventDefault();
+        a.setFullscreenMode(false);
+        return;
+      }
       // AltGr arrives as Ctrl+Alt on Windows; AltGr+C types a letter on
       // some layouts, so it must not trigger click-through.
       if (ctrl && e.altKey && e.code === "KeyC" && !e.getModifierState("AltGraph")) {
@@ -543,6 +777,31 @@ export default function App() {
         if (e.shiftKey && e.code === "KeyS") {
           e.preventDefault();
           a.toggleStrip();
+          return;
+        }
+        if (!e.shiftKey && e.code === "KeyV") {
+          e.preventDefault();
+          a.cycleCaptionShow();
+          return;
+        }
+        if (!e.shiftKey && e.code === "KeyF") {
+          e.preventDefault();
+          a.setFullscreenMode(!a.fullscreen);
+          return;
+        }
+        // Video view, like VLC: Z = fit mode, A = aspect ratio, +/− = zoom.
+        const letter = letterKey(e);
+        if (a.hasPicture && !e.shiftKey && (letter === "z" || letter === "a")) {
+          e.preventDefault();
+          if (letter === "z") a.cycleFit();
+          else a.cycleAspect();
+          return;
+        }
+        const zoomIn = e.key === "+" || e.key === "=" || e.code === "NumpadAdd";
+        const zoomOut = e.key === "-" || e.code === "NumpadSubtract";
+        if (a.hasPicture && (zoomIn || zoomOut)) {
+          e.preventDefault();
+          a.stepZoom(zoomIn ? 1 : -1);
           return;
         }
         // Subtitle timing, like VLC: G = earlier, H = later.
@@ -582,7 +841,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${mini ? "is-mini" : ""} ${strip ? `is-strip ${filePath ? "strip-file" : "strip-youtube"}` : ""}`}
+      className={`app ${mini ? "is-mini" : ""} ${fullscreen ? "is-fullscreen" : ""} ${strip ? `is-strip ${filePath ? "strip-file" : "strip-youtube"}` : ""}`}
       style={{ opacity }}
     >
       <header className="titlebar">
@@ -682,6 +941,15 @@ export default function App() {
               <Icon d={icons.cc} />
             </button>
           )}
+          {hasSource && !strip && (
+            <button
+              className={`iconbtn hide-mini ${fullscreen ? "is-active" : ""}`}
+              onClick={() => setFullscreenMode(!fullscreen)}
+              title={fullscreen ? "Exit full screen (F / Esc)" : "Full screen (F)"}
+            >
+              <Icon d={fullscreen ? icons.fullscreenExit : icons.fullscreen} />
+            </button>
+          )}
           {hasSource && (
             <button className="iconbtn hide-mini" onClick={reset} title="New video">
               <Icon d={icons.plus} />
@@ -723,6 +991,11 @@ export default function App() {
           onSpeed={changeSpeed}
           mini={mini}
           onToggleMini={toggleMini}
+          fullscreen={fullscreen}
+          onToggleFullscreen={() => setFullscreenMode(!fullscreen)}
+          view={hasSource && !(filePath && isAudioPath(filePath)) ? view : null}
+          onView={(v) => changeView(v)}
+          isYouTube={!filePath}
           onClickThrough={() => setClickThroughMode(true)}
           timer={timer}
           onStartTimer={(p) => {
@@ -750,6 +1023,7 @@ export default function App() {
           onPrefs={setCapPrefs}
           isFile={!!filePath}
           strip={strip}
+          embedded={captions.embedded}
           onToggleStrip={() => {
             setCapMenuOpen(false);
             toggleStrip();
@@ -760,6 +1034,9 @@ export default function App() {
             setCapMenuOpen(false);
             setSheet("downloads");
           }}
+          onRecheckFfmpeg={async () => {
+            if (!(await checkTools())) showToast("FFmpeg still wasn’t found.");
+          }}
           aiReady={ai.ready}
           translating={translating}
           onTranslate={translateCaptions}
@@ -767,6 +1044,14 @@ export default function App() {
           delay={subDelay}
           onDelay={changeDelay}
           onFindOnline={openSubtitleSearch}
+          onExport={(slot) => {
+            setCapMenuOpen(false);
+            exportSubtitles(slot);
+          }}
+          onExtractAll={() => {
+            setCapMenuOpen(false);
+            extractAllSubtitles();
+          }}
           onClose={() => setCapMenuOpen(false)}
         />
       )}
@@ -840,18 +1125,32 @@ export default function App() {
 
       <main className="content">
         {filePath ? (
-          <LocalPlayer path={filePath} onPlayer={setPlayer} onResume={onResume} />
+          <LocalPlayer
+            path={filePath}
+            view={view}
+            onPlayer={setPlayer}
+            onResume={onResume}
+            onDoubleClick={() => setFullscreenMode(!fullscreen)}
+          />
         ) : hasSource ? (
           <Player
             videoId={videoId}
             listId={listId}
+            view={view}
             onPlayer={setPlayer}
             onPlaylist={setPlaylist}
             onResume={onResume}
           />
         ) : null}
         {hasSource && (capPrefs.enabled || strip) && (
-          <CaptionOverlay cues={captions.cues} cues2={captions.cues2} time={capTime} prefs={capPrefs} strip={strip} />
+          <CaptionOverlay
+            cues={captions.cues}
+            cues2={captions.cues2}
+            time={capTime}
+            prefs={capPrefs}
+            strip={strip}
+            loading={captions.status === "loading"}
+          />
         )}
         {!hasSource && (
           <div className="empty">
@@ -914,6 +1213,10 @@ export default function App() {
         )}
       </main>
 
+      {placement && (
+        <SubtitlePlacement placement={placement} onPlace={placeTranslation} onClose={() => setPlacement(null)} />
+      )}
+
       {toast && (
         <div className="toast" key={toast.id} role="status">
           <span>{toast.text}</span>
@@ -961,7 +1264,7 @@ function RecentList({ items, onOpen }: { items: HistoryItem[]; onOpen: (i: Histo
                 {item.videoId ? (
                   <img src={thumbUrl(item.videoId)} alt="" />
                 ) : (
-                  <Icon d={/\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(item.path ?? "") ? icons.audio : icons.video} />
+                  <Icon d={isAudioPath(item.path ?? "") ? icons.audio : icons.video} />
                 )}
                 {pct > 0 && (
                   <span className="recent-progress">

@@ -786,6 +786,51 @@ kbd {
   color: var(--accent);
 }
 
+/* YouTube sign-in */
+.dl-signin-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dl-signin-state {
+  flex: 1;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.dl-signin-state.is-on {
+  color: var(--accent);
+}
+
+.dl-signin-head svg {
+  transition: transform 160ms ease;
+}
+
+.dl-signin-head[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.dl-signin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+.dl-signin .linkbtn {
+  font-size: 12px;
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;
@@ -2840,4 +2885,166 @@ kbd {
 
 .search-recent-item svg {
   color: var(--text-3);
+}
+
+/* ---------- Full screen ---------- */
+.app.is-fullscreen {
+  border-radius: 0;
+  border: 0;
+}
+
+/* The title bar floats over the video and shows when the pointer reaches it. */
+.app.is-fullscreen .titlebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.app.is-fullscreen .titlebar:hover,
+.app.is-fullscreen .titlebar:focus-within,
+.app.is-fullscreen:has(.menu) .titlebar {
+  opacity: 1;
+}
+
+/* ---------- Video view (fit / aspect / zoom) ---------- */
+.player-wrap {
+  overflow: hidden;
+}
+
+.player-view {
+  width: 100%;
+  height: 100%;
+  transform-origin: center;
+}
+
+.player-view iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.menu-label-action {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.zoom-row .menu-chip {
+  flex: none;
+  width: 28px;
+  padding: 4px 0;
+}
+
+.zoom-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.zoom-value {
+  width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-hint {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* ---------- Translated subtitles: where to show them ---------- */
+.placement {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 21;
+  transform: translateX(-50%);
+  width: min(340px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline-strong);
+  background: rgba(22, 22, 27, 0.97);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  font-size: 12.5px;
+  animation: toast-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.placement-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+
+.placement-head b {
+  flex: 1;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.placement-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.placement-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.placement-file .linkbtn {
+  margin-left: auto;
+  flex: none;
+}
+
+.placement-file.is-error {
+  color: var(--danger);
+}
+
+.placement-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text-3);
+}
+
+.placement-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.menu-chip.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.menu-chip.is-primary:hover {
+  background: var(--accent-2);
+}
+
+.export-row {
+  display: flex;
+  gap: 6px;
 }

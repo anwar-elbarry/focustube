@@ -13,6 +13,7 @@
     "core:window:allow-set-size",
     "core:window:allow-set-min-size",
     "core:window:allow-set-ignore-cursor-events",
+    "core:window:allow-set-fullscreen",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
     "shell:allow-open",
